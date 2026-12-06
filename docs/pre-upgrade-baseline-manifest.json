@@ -1,0 +1,45 @@
+{
+  "manifestVersion": "2026.1.0",
+  "project": "RUKN WALLET – محفظة الركن المالية",
+  "checkpointPhase": "PRE_2026_UPGRADE_BASELINE",
+  "backupMechanism": "AES-256-GCM server backup engine (PRE_UPGRADE trigger at startup)",
+  "preservedCoreInvariants": [
+    "Double-entry ledger verification (Sum DEBIT === Sum CREDIT)",
+    "Integer minor-unit currency storage (ILS, USD, JOD)",
+    "Original customer accounts, wallets, KYC files, saved receipts, and audit trails preserved",
+    "TweetSMS official gateway integration and 9-template SMS variable engine preserved",
+    "PalPay v1.0 (mahfazatim2.palpay.ps/api/v1.0) & Acceptance Iframe (/api/acceptance/iframes/{IframeID}?payment_token={PaymentKey}) preserved",
+    "Jawwal Pay MPAY 14-operation allowlist & zero fabricated base URLs policy preserved"
+  ],
+  "collectionsSnapshot": [
+    "users",
+    "customer_private_profiles",
+    "wallets",
+    "ledger_transactions",
+    "ledger_entries",
+    "cash_withdrawals",
+    "aid_programs",
+    "aid_allocations",
+    "merchants",
+    "cash_agents",
+    "payment_requests",
+    "external_wallet_rails",
+    "external_transfers",
+    "sms_templates",
+    "sms_template_audits",
+    "sms_outbox",
+    "audit_logs",
+    "integrations"
+  ],
+  "upgradeCollectionsAdded": [
+    "security_events",
+    "user_sessions",
+    "approval_requests",
+    "webhook_endpoints",
+    "external_adapters",
+    "backup_snapshots",
+    "notifications"
+  ],
+  "rbacRolesCount": 13,
+  "containsSecrets": false
+}

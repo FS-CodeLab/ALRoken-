@@ -1,0 +1,1232 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized RUKN staff and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "SUPER_ADMIN",
+            "FINANCE_MANAGER",
+            "KYC_OFFICER",
+            "COMPLIANCE_OFFICER",
+            "RISK_MANAGER",
+            "OPERATIONS_MANAGER",
+            "CUSTOMER_SUPPORT",
+            "MERCHANT_MANAGER",
+            "AGENT_MANAGER",
+            "AUDITOR",
+            "DATA_ANALYST",
+            "INTEGRATIONS_OFFICER",
+            "STAFF"
+          ]
+        },
+        "active": { "type": "boolean" },
+        "mfaRequired": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "active", "mfaRequired", "createdAt", "updatedAt"]
+    },
+    "CustomerAccount": {
+      "title": "CustomerAccount",
+      "description": "Operational citizen wallet account summary without sensitive PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\.\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "accountNumber": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "walletNumber": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "kycStatus": {
+          "type": "string",
+          "enum": ["PENDING", "PHONE_VERIFIED", "UNDER_REVIEW", "VERIFIED", "REJECTED", "SUSPENDED", "RESTRICTED"]
+        },
+        "pinHash": { "type": "string", "maxLength": 128 },
+        "pinAttempts": { "type": "integer" },
+        "smsSubscriptionConsent": { "type": "boolean" },
+        "balanceInSmsConsent": { "type": "boolean" },
+        "preferredCurrency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "preferredLang": { "type": "string", "enum": ["ar", "en"] },
+        "dailyTransferLimitMinor": { "type": "integer" },
+        "monthlyTransferLimitMinor": { "type": "integer" },
+        "frozenReason": { "type": "string", "maxLength": 240 },
+        "activeSessionVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "accountNumber", "walletNumber", "kycStatus", "smsSubscriptionConsent", "balanceInSmsConsent", "preferredCurrency", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "CustomerPrivateProfile": {
+      "title": "CustomerPrivateProfile",
+      "description": "Isolated PII profile for a citizen (national ID, phone, address, DOB).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "fatherName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "grandfatherName": { "type": "string", "maxLength": 60 },
+        "familyName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "nationalId": { "type": "string", "minLength": 5, "maxLength": 30 },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "enum": ["MALE", "FEMALE"] },
+        "city": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "district": { "type": "string", "maxLength": 60 },
+        "address": { "type": "string", "maxLength": 200 },
+        "phoneE164": { "type": "string", "minLength": 8, "maxLength": 20, "pattern": "^\\+[0-9]{7,18}$" },
+        "phoneVerified": { "type": "boolean" },
+        "email": { "type": "string", "maxLength": 200 },
+        "idFrontUploaded": { "type": "boolean" },
+        "idBackUploaded": { "type": "boolean" },
+        "selfieUploaded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "firstName", "fatherName", "familyName", "fullName", "nationalId", "birthDate", "gender", "city", "phoneE164", "phoneVerified", "createdAt", "updatedAt"]
+    },
+    "DirectoryEntry": {
+      "title": "DirectoryEntry",
+      "description": "Zero-PII transfer recipient lookup entry indexed by accountNumber.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountNumber": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "walletNumber": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phoneHash": { "type": "string", "minLength": 32, "maxLength": 128 },
+        "kycStatus": {
+          "type": "string",
+          "enum": ["PENDING", "PHONE_VERIFIED", "UNDER_REVIEW", "VERIFIED", "REJECTED", "SUSPENDED", "RESTRICTED"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "accountNumber", "walletNumber", "username", "displayName", "phoneHash", "kycStatus", "createdAt", "updatedAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Currency-segregated citizen wallet storing integer minor units (agorot/cents).",
+      "type": "object",
+      "properties": {
+        "walletId": { "type": "string", "minLength": 3, "maxLength": 140, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "walletNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "personalAvailableMinor": { "type": "integer" },
+        "personalReservedMinor": { "type": "integer" },
+        "personalPendingMinor": { "type": "integer" },
+        "aidAvailableMinor": { "type": "integer" },
+        "aidRestrictedMinor": { "type": "integer" },
+        "aidReservedMinor": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "FROZEN", "RESTRICTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["walletId", "uid", "accountNumber", "walletNumber", "currency", "personalAvailableMinor", "personalReservedMinor", "personalPendingMinor", "aidAvailableMinor", "aidRestrictedMinor", "aidReservedMinor", "status", "createdAt", "updatedAt"]
+    },
+    "KycCase": {
+      "title": "KycCase",
+      "description": "KYC review workflow case for citizen identity verification.",
+      "type": "object",
+      "properties": {
+        "caseId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "nationalIdLast4": { "type": "string", "maxLength": 10 },
+        "city": { "type": "string", "maxLength": 60 },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "PHONE_VERIFIED", "UNDER_REVIEW", "VERIFIED", "REJECTED", "SUSPENDED", "RESTRICTED"]
+        },
+        "reviewerUid": { "type": "string", "maxLength": 128 },
+        "reviewerNote": { "type": "string", "maxLength": 500 },
+        "rejectionReason": { "type": "string", "maxLength": 300 },
+        "requestedCorrection": { "type": "string", "maxLength": 300 },
+        "decisionReasonCode": { "type": "string", "maxLength": 60 },
+        "checklistSummary": { "type": "string", "maxLength": 300 },
+        "hasMediaImages": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseId", "uid", "fullName", "status", "createdAt", "updatedAt"]
+    },
+    "KycMediaBundle": {
+      "title": "KycMediaBundle",
+      "description": "Strict PII-isolated citizen identity card and selfie media bundle for KYC officer verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "idFrontDataUrl": { "type": "string", "minLength": 20, "maxLength": 260000 },
+        "idBackDataUrl": { "type": "string", "minLength": 20, "maxLength": 260000 },
+        "selfieDataUrl": { "type": "string", "minLength": 20, "maxLength": 260000 },
+        "idFrontMeta": { "type": "string", "maxLength": 120 },
+        "idBackMeta": { "type": "string", "maxLength": 120 },
+        "selfieMeta": { "type": "string", "maxLength": 120 },
+        "capturedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "idFrontDataUrl", "idBackDataUrl", "selfieDataUrl", "createdAt", "updatedAt"]
+    },
+    "LedgerTransaction": {
+      "title": "LedgerTransaction",
+      "description": "Immutable double-entry ledger transaction header.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "idempotencyKey": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "type": {
+          "type": "string",
+          "enum": ["P2P_TRANSFER", "AID_TRANSFER", "CASH_WITHDRAWAL", "DEPOSIT", "MERCHANT_PAYMENT", "BILL_PAYMENT", "SUBSCRIPTION_FEE", "CORPORATE_DISBURSEMENT", "REVERSAL", "FX_EXCHANGE", "EXTERNAL_API_TRANSFER"]
+        },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 150 },
+        "recipientName": { "type": "string", "maxLength": 150 },
+        "amountMinor": { "type": "integer" },
+        "feeMinor": { "type": "integer" },
+        "totalDebitMinor": { "type": "integer" },
+        "feeRuleSnapshot": { "type": "string", "maxLength": 200 },
+        "fundingSourceId": { "type": "string", "maxLength": 128 },
+        "aidProgramId": { "type": "string", "maxLength": 128 },
+        "lineageClassification": { "type": "string", "enum": ["PERSONAL", "AID_RESTRICTED", "CORPORATE"] },
+        "status": {
+          "type": "string",
+          "enum": ["CREATED", "PENDING", "RESERVED", "APPROVED", "POSTED", "CASH_PAID", "SETTLED", "CANCELLED", "EXPIRED", "REVERSED", "DISPUTED"]
+        },
+        "reversalOfTxId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 240 },
+        "senderBalanceBeforeMinor": { "type": "integer" },
+        "senderBalanceAfterMinor": { "type": "integer" },
+        "recipientBalanceBeforeMinor": { "type": "integer" },
+        "recipientBalanceAfterMinor": { "type": "integer" },
+        "senderSmsMsgId": { "type": "string", "maxLength": 128 },
+        "recipientSmsMsgId": { "type": "string", "maxLength": 128 },
+        "senderSmsStatus": {
+          "type": "string",
+          "enum": ["NONE", "QUEUED", "SENDING", "SENT", "FAILED", "RETRYING", "SKIPPED"]
+        },
+        "recipientSmsStatus": {
+          "type": "string",
+          "enum": ["NONE", "QUEUED", "SENDING", "SENT", "FAILED", "RETRYING", "SKIPPED"]
+        },
+        "senderSmsError": { "type": "string", "maxLength": 240 },
+        "recipientSmsError": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "referenceNumber", "idempotencyKey", "type", "currency", "senderUid", "recipientUid", "amountMinor", "feeMinor", "totalDebitMinor", "lineageClassification", "status", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable double-entry debit or credit leg.",
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "referenceNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "accountCode": { "type": "string", "maxLength": 60 },
+        "direction": { "type": "string", "enum": ["DEBIT", "CREDIT"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "amountMinor": { "type": "integer" },
+        "balanceAfterMinor": { "type": "integer" },
+        "fundingSourceId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entryId", "txId", "referenceNumber", "uid", "accountCode", "direction", "currency", "amountMinor", "balanceAfterMinor", "createdAt"]
+    },
+    "CashWithdrawal": {
+      "title": "CashWithdrawal",
+      "description": "Free (0.00 ILS) cash withdrawal order via approved cash agent.",
+      "type": "object",
+      "properties": {
+        "withdrawalId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "agentId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 120 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "amountMinor": { "type": "integer" },
+        "feeMinor": { "type": "integer" },
+        "codeHash": { "type": "string", "maxLength": 128 },
+        "qrCodeDisplay": { "type": "string", "maxLength": 60 },
+        "status": {
+          "type": "string",
+          "enum": ["CREATED", "PENDING", "RESERVED", "APPROVED", "CASH_PAID", "SETTLED", "CANCELLED", "EXPIRED", "REVERSED", "DISPUTED"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["withdrawalId", "uid", "agentId", "agentName", "currency", "amountMinor", "feeMinor", "codeHash", "status", "createdAt", "updatedAt"]
+    },
+    "AidProgram": {
+      "title": "AidProgram",
+      "description": "External funding & humanitarian aid program with policy controls.",
+      "type": "object",
+      "properties": {
+        "programId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "funderName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "fundingSourceId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "totalFundingMinor": { "type": "integer" },
+        "disbursedMinor": { "type": "integer" },
+        "beneficiaryCapMinor": { "type": "integer" },
+        "allowTransfer": { "type": "boolean" },
+        "allowCashWithdrawal": { "type": "boolean" },
+        "allowMerchantPurchase": { "type": "boolean" },
+        "allowSpecificMerchant": { "type": "boolean" },
+        "allowPartialSpending": { "type": "boolean" },
+        "allowSubscriptionFee": { "type": "boolean" },
+        "allowRefund": { "type": "boolean" },
+        "classificationAfterTransfer": { "type": "string", "enum": ["PERSONAL", "RESTRICTED"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "PAUSED", "EXPIRED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programId", "name", "funderName", "fundingSourceId", "currency", "totalFundingMinor", "disbursedMinor", "beneficiaryCapMinor", "allowTransfer", "allowCashWithdrawal", "allowMerchantPurchase", "classificationAfterTransfer", "status", "createdAt", "updatedAt"]
+    },
+    "AidAllocation": {
+      "title": "AidAllocation",
+      "description": "Individual citizen aid allocation linked to source program.",
+      "type": "object",
+      "properties": {
+        "allocationId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "programName": { "type": "string", "maxLength": 160 },
+        "fundingSourceId": { "type": "string", "maxLength": 128 },
+        "funderName": { "type": "string", "maxLength": 160 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "beneficiaryName": { "type": "string", "maxLength": 150 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "amountMinor": { "type": "integer" },
+        "remainingMinor": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "EXHAUSTED", "EXPIRED", "REVOKED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["allocationId", "programId", "programName", "fundingSourceId", "uid", "currency", "amountMinor", "remainingMinor", "status", "createdAt", "updatedAt"]
+    },
+    "Merchant": {
+      "title": "Merchant",
+      "description": "Registered RUKN merchant with settlement balance.",
+      "type": "object",
+      "properties": {
+        "merchantId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "merchantCode": { "type": "string", "minLength": 3, "maxLength": 30 },
+        "category": { "type": "string", "maxLength": 60 },
+        "city": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["APPROVED", "SUSPENDED"] },
+        "dailyLimitMinor": { "type": "integer" },
+        "settlementBalanceMinor": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["merchantId", "name", "merchantCode", "category", "city", "status", "dailyLimitMinor", "settlementBalanceMinor", "currency", "createdAt", "updatedAt"]
+    },
+    "CashAgent": {
+      "title": "CashAgent",
+      "description": "Approved cash withdrawal agent with tracked currency liquidity.",
+      "type": "object",
+      "properties": {
+        "agentId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "agentCode": { "type": "string", "minLength": 3, "maxLength": 30 },
+        "city": { "type": "string", "maxLength": 60 },
+        "location": { "type": "string", "maxLength": 180 },
+        "workingHours": { "type": "string", "maxLength": 80 },
+        "liquidityIlsMinor": { "type": "integer" },
+        "liquidityUsdMinor": { "type": "integer" },
+        "liquidityJodMinor": { "type": "integer" },
+        "settlementDueMinor": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["agentId", "name", "agentCode", "city", "location", "liquidityIlsMinor", "liquidityUsdMinor", "liquidityJodMinor", "settlementDueMinor", "status", "createdAt", "updatedAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Global Super Admin feature flags, fee thresholds, and version config.",
+      "type": "object",
+      "properties": {
+        "systemName": { "type": "string", "maxLength": 100 },
+        "supportWhatsapp": { "type": "string", "maxLength": 30 },
+        "globalTransfersEnabled": { "type": "boolean" },
+        "globalDepositsEnabled": { "type": "boolean" },
+        "globalWithdrawalsEnabled": { "type": "boolean" },
+        "globalMerchantPaymentsEnabled": { "type": "boolean" },
+        "globalAidTransfersEnabled": { "type": "boolean" },
+        "globalCustomerRegistrationEnabled": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "over3000IlsFlatFeeMinor": { "type": "integer" },
+        "monthlySmsFeeIlsMinor": { "type": "integer" },
+        "fxUsdToIls": { "type": "number" },
+        "fxJodToIls": { "type": "number" },
+        "fxSpreadBps": { "type": "integer" },
+        "globalFxEnabled": { "type": "boolean" },
+        "latestAppVersion": { "type": "string", "maxLength": 24 },
+        "minAppVersion": { "type": "string", "maxLength": 24 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["systemName", "supportWhatsapp", "globalTransfersEnabled", "globalDepositsEnabled", "globalWithdrawalsEnabled", "globalMerchantPaymentsEnabled", "globalAidTransfersEnabled", "globalCustomerRegistrationEnabled", "maintenanceMode", "over3000IlsFlatFeeMinor", "monthlySmsFeeIlsMinor", "latestAppVersion", "minAppVersion", "updatedAt"]
+    },
+    "IntegrationProvider": {
+      "title": "IntegrationProvider",
+      "description": "External service provider metadata (no plaintext secrets stored here).",
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "serviceType": {
+          "type": "string",
+          "enum": ["SMS", "KYC", "OTP", "PAYMENT", "DEPOSIT", "WITHDRAWAL", "BANK", "CURRENCY", "BILLING", "NOTIFICATIONS"]
+        },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "baseUrl": { "type": "string", "maxLength": 300 },
+        "senderName": { "type": "string", "maxLength": 32 },
+        "hasCredentials": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "connectionStatus": { "type": "string", "enum": ["CONNECTED", "DISCONNECTED", "ERROR", "UNCONFIGURED"] },
+        "priority": { "type": "integer" },
+        "lastError": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerId", "name", "serviceType", "environment", "hasCredentials", "enabled", "connectionStatus", "priority", "createdAt", "updatedAt"]
+    },
+    "CorporateAccount": {
+      "title": "CorporateAccount",
+      "description": "Internal corporate treasury summary segregated from citizen aid funds.",
+      "type": "object",
+      "properties": {
+        "commissionRevenueIlsMinor": { "type": "integer" },
+        "subscriptionRevenueIlsMinor": { "type": "integer" },
+        "serviceRevenueIlsMinor": { "type": "integer" },
+        "operatingBalanceIlsMinor": { "type": "integer" },
+        "expensesIlsMinor": { "type": "integer" },
+        "merchantPayablesIlsMinor": { "type": "integer" },
+        "agentPayablesIlsMinor": { "type": "integer" },
+        "pendingEscrowIlsMinor": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commissionRevenueIlsMinor", "subscriptionRevenueIlsMinor", "serviceRevenueIlsMinor", "operatingBalanceIlsMinor", "expensesIlsMinor", "merchantPayablesIlsMinor", "agentPayablesIlsMinor", "pendingEscrowIlsMinor", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Citizen support inquiry, complaint, or dispute ticket.",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketNumber": { "type": "string", "maxLength": 30 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["INQUIRY", "COMPLAINT", "TRANSACTION_DISPUTE", "RECOVERY", "GENERAL"] },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 4, "maxLength": 1500 },
+        "relatedTxRef": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "adminReply": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "ticketNumber", "uid", "customerName", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security, KYC, recovery, and financial operations audit trail.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "outcome": { "type": "string", "enum": ["SUCCESS", "DENIED", "FAILED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "actorEmail", "actorRole", "action", "targetType", "targetId", "outcome", "createdAt"]
+    },
+    "SmsOutboxMessage": {
+      "title": "SmsOutboxMessage",
+      "description": "Transactional SMS outbox record (never logs OTP plaintext).",
+      "type": "object",
+      "properties": {
+        "msgId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "purpose": {
+          "type": "string",
+          "enum": [
+            "PHONE_VERIFICATION",
+            "LOGIN_VERIFICATION",
+            "PASSWORD_RESET",
+            "ACCOUNT_RECOVERY",
+            "PHONE_CHANGE",
+            "SENSITIVE_TRANSACTION",
+            "KYC_DECISION",
+            "TRANSFER_RECEIPT",
+            "WITHDRAWAL_RECEIPT",
+            "BENEFICIARY_APPROVED",
+            "AID_ALLOCATION_ADDED",
+            "AID_ENTITLEMENT_NOTICE",
+            "TRANSFER_SENT",
+            "TRANSFER_RECEIVED",
+            "PROFILE_UPDATED",
+            "TRANSACTION_CANCELLED",
+            "REQUEST_STATUS_CHANGED",
+            "ADMIN_CUSTOM_NOTICE"
+          ]
+        },
+        "maskedRecipient": { "type": "string", "maxLength": 32 },
+        "messagePreview": { "type": "string", "maxLength": 480 },
+        "status": { "type": "string", "enum": ["QUEUED", "SENDING", "SENT", "FAILED", "RETRYING"] },
+        "attempts": { "type": "integer" },
+        "relatedTxId": { "type": "string", "maxLength": 128 },
+        "relatedTxRef": { "type": "string", "maxLength": 50 },
+        "recipientRole": { "type": "string", "enum": ["SENDER", "BENEFICIARY", "USER", "ADMIN"] },
+        "templateId": { "type": "string", "maxLength": 128 },
+        "templateName": { "type": "string", "maxLength": 140 },
+        "templateOperation": { "type": "string", "maxLength": 60 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "balanceBeforeMinor": { "type": "integer" },
+        "balanceAfterMinor": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "providerMessageId": { "type": "string", "maxLength": 40 },
+        "deliveryStatus": { "type": "string", "maxLength": 60 },
+        "errorMessage": { "type": "string", "maxLength": 240 },
+        "senderName": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["msgId", "uid", "purpose", "maskedRecipient", "messagePreview", "status", "attempts", "createdAt", "updatedAt"]
+    },
+    "SmsTemplate": {
+      "title": "SmsTemplate",
+      "description": "Configurable Arabic SMS notification template managed from Admin Portal with operation mapping and dynamic variable support.",
+      "type": "object",
+      "properties": {
+        "templateId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operationType": {
+          "type": "string",
+          "enum": [
+            "BENEFICIARY_APPROVED",
+            "AID_ALLOCATION_ADDED",
+            "AID_ENTITLEMENT_NOTICE",
+            "TRANSFER_SENT",
+            "TRANSFER_RECEIVED",
+            "PROFILE_UPDATED",
+            "TRANSACTION_CANCELLED",
+            "REQUEST_STATUS_CHANGED",
+            "ADMIN_CUSTOM_NOTICE"
+          ]
+        },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 240 },
+        "body": { "type": "string", "minLength": 4, "maxLength": 480 },
+        "variablesUsed": { "type": "array" },
+        "enabled": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "isSystem": { "type": "boolean" },
+        "usageCount": { "type": "integer" },
+        "version": { "type": "integer" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 140 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["templateId", "operationType", "name", "body", "variablesUsed", "enabled", "isDefault", "isSystem", "usageCount", "version", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "SmsTemplateAuditLog": {
+      "title": "SmsTemplateAuditLog",
+      "description": "Immutable history of SMS template creations, edits, toggles, default assignments, and deletions.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "templateId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "templateName": { "type": "string", "maxLength": 140 },
+        "operationType": { "type": "string", "maxLength": 60 },
+        "action": { "type": "string", "enum": ["CREATE", "UPDATE", "ENABLE", "DISABLE", "SET_DEFAULT", "DELETE"] },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 140 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "previousBody": { "type": "string", "maxLength": 480 },
+        "newBody": { "type": "string", "maxLength": 480 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "templateId", "templateName", "operationType", "action", "actorUid", "actorEmail", "createdAt"]
+    },
+    "RecoveryRequest": {
+      "title": "RecoveryRequest",
+      "description": "Customer Access Recovery Center audit record.",
+      "type": "object",
+      "properties": {
+        "reqId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "officerEmail": { "type": "string", "maxLength": 200 },
+        "recoveryType": { "type": "string", "enum": ["USERNAME_SMS", "PASSWORD_RESET_OTP", "RESEND_ACTIVATION"] },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["DISPATCHED", "COMPLETED", "EXPIRED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reqId", "targetUid", "officerUid", "officerEmail", "recoveryType", "reason", "status", "createdAt"]
+    },
+    "PaymentRequest": {
+      "title": "PaymentRequest",
+      "description": "Citizen or merchant digital payment request / QR invoice.",
+      "type": "object",
+      "properties": {
+        "reqId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "requesterAccountNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "payerUid": { "type": "string", "maxLength": 128 },
+        "payerAccountNumber": { "type": "string", "maxLength": 32 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "amountMinor": { "type": "integer" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "note": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "DECLINED", "CANCELLED"] },
+        "settledTxRef": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reqId", "referenceCode", "requesterUid", "requesterName", "requesterAccountNumber", "currency", "amountMinor", "title", "status", "createdAt", "updatedAt"]
+    },
+    "ExternalWalletRail": {
+      "title": "ExternalWalletRail",
+      "description": "PalPay & Jawwal Pay external wallet API bridge configurations exclusively via direct HTTPS API (metadata only; API keys, merchant IDs, and HMAC secrets live strictly on server).",
+      "type": "object",
+      "properties": {
+        "railId": { "type": "string", "enum": ["rail_palpay", "rail_jawwalpay"] },
+        "walletName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "walletCode": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "apiEndpoint": { "type": "string", "maxLength": 300 },
+        "verifyEndpoint": { "type": "string", "maxLength": 300 },
+        "authMode": { "type": "string", "enum": ["BEARER", "API_KEY_HEADER", "HMAC_SHA256", "PALPAY_V1", "JAWWALPAY_MPAY"] },
+        "headerName": { "type": "string", "maxLength": 60 },
+        "supportedCurrencies": { "type": "array" },
+        "feeMinor": { "type": "integer" },
+        "enabled": { "type": "boolean" },
+        "connectionStatus": { "type": "string", "enum": ["CONNECTED", "ERROR", "UNCONFIGURED"] },
+        "hasCredentials": { "type": "boolean" },
+        "lastHttpStatus": { "type": "integer" },
+        "lastLatencyMs": { "type": "integer" },
+        "lastError": { "type": "string", "maxLength": 300 },
+        "lastCheckedAt": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["railId", "walletName", "walletCode", "apiEndpoint", "authMode", "supportedCurrencies", "feeMinor", "enabled", "connectionStatus", "hasCredentials", "createdAt", "updatedAt"]
+    },
+    "ExternalWalletTransfer": {
+      "title": "ExternalWalletTransfer",
+      "description": "Direct API-only outbound transfer to PalPay (rail_palpay) or Jawwal Pay (rail_jawwalpay).",
+      "type": "object",
+      "properties": {
+        "transferId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "senderAccountNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "railId": { "type": "string", "enum": ["rail_palpay", "rail_jawwalpay"] },
+        "walletName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "recipientIdentifier": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "recipientLabel": { "type": "string", "maxLength": 140 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "amountMinor": { "type": "integer" },
+        "feeMinor": { "type": "integer" },
+        "totalDebitMinor": { "type": "integer" },
+        "status": { "type": "string", "enum": ["DISPATCHING", "SETTLED", "FAILED"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "externalTxId": { "type": "string", "maxLength": 128 },
+        "httpStatus": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "apiError": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transferId", "referenceNumber", "uid", "senderName", "senderAccountNumber", "railId", "walletName", "recipientIdentifier", "currency", "amountMinor", "feeMinor", "totalDebitMinor", "status", "createdAt", "updatedAt"]
+    },
+    "SavedReceipt": {
+      "title": "SavedReceipt",
+      "description": "Immutable official transaction receipt archived inside citizen account (keyed by txId to prevent duplicates).",
+      "type": "object",
+      "properties": {
+        "receiptId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNumber": { "type": "string", "minLength": 6, "maxLength": 50 },
+        "txId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "externalTxId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txType": {
+          "type": "string",
+          "enum": ["P2P_TRANSFER", "AID_TRANSFER", "MERCHANT_PAYMENT", "BILL_PAYMENT", "FX_EXCHANGE", "EXTERNAL_API_TRANSFER"]
+        },
+        "channelLabel": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "beneficiaryName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "maskedBeneficiaryAccount": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "amountMinor": { "type": "integer" },
+        "feeMinor": { "type": "integer" },
+        "totalDebitMinor": { "type": "integer" },
+        "sourceCurrency": { "type": "string", "maxLength": 10 },
+        "executedAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "statusLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "txStatus": { "type": "string", "enum": ["POSTED", "SETTLED"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["receiptId", "receiptNumber", "txId", "referenceNumber", "uid", "txType", "channelLabel", "beneficiaryName", "maskedBeneficiaryAccount", "currency", "amountMinor", "feeMinor", "totalDebitMinor", "executedAtIso", "statusLabel", "txStatus", "savedAt"]
+    },
+    "SecurityEvent": {
+      "title": "SecurityEvent",
+      "description": "Immutable security monitoring event (login attempts, brute-force blocks, config changes, 2FA, session revocations).",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "enum": ["AUTH_FAILED", "BRUTE_FORCE", "SUSPICIOUS_LOGIN", "CONFIG_CHANGE", "VAULT_ACCESS", "RATE_LIMIT", "MFA_VERIFIED", "SESSION_REVOKED", "BACKUP_ALERT", "WEBHOOK_FAILURE"] },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "detail": { "type": "string", "maxLength": 500 },
+        "ipMasked": { "type": "string", "maxLength": 64 },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "uid", "category", "severity", "title", "resolved", "createdAt", "updatedAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Tracked device session supporting single-click remote sign-out across all devices.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "browserFamily": { "type": "string", "maxLength": 60 },
+        "osFamily": { "type": "string", "maxLength": 60 },
+        "ipMasked": { "type": "string", "maxLength": 64 },
+        "sessionVersion": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED", "EXPIRED"] },
+        "lastActiveAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "uid", "deviceLabel", "sessionVersion", "status", "lastActiveAtIso", "createdAt", "updatedAt"]
+    },
+    "ApprovalRequest": {
+      "title": "ApprovalRequest",
+      "description": "Dual-control maker-checker approval request for sensitive financial/operational changes.",
+      "type": "object",
+      "properties": {
+        "approvalId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actionType": { "type": "string", "enum": ["REVERSAL", "LIMIT_OVERRIDE", "RAIL_ACTIVATION", "LARGE_DISBURSEMENT", "ACCOUNT_UNFREEZE", "SYSTEM_SWITCH"] },
+        "targetType": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "amountMinor": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "payloadJson": { "type": "string", "maxLength": 1000 },
+        "requestedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestedByEmail": { "type": "string", "maxLength": 200 },
+        "requestedByRole": { "type": "string", "maxLength": 40 },
+        "approvedByUid": { "type": "string", "maxLength": 128 },
+        "approvedByEmail": { "type": "string", "maxLength": 200 },
+        "decisionNote": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "EXECUTED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["approvalId", "actionType", "targetType", "targetId", "title", "reason", "requestedByUid", "requestedByEmail", "requestedByRole", "status", "createdAt", "updatedAt"]
+    },
+    "WebhookEndpoint": {
+      "title": "WebhookEndpoint",
+      "description": "Registered HMAC-signed outbound/inbound webhook configuration (secrets stored strictly on server).",
+      "type": "object",
+      "properties": {
+        "webhookId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "providerId": { "type": "string", "maxLength": 128 },
+        "targetUrl": { "type": "string", "minLength": 8, "maxLength": 300 },
+        "events": { "type": "array" },
+        "enabled": { "type": "boolean" },
+        "hasSecret": { "type": "boolean" },
+        "lastStatus": { "type": "integer" },
+        "lastLatencyMs": { "type": "integer" },
+        "lastError": { "type": "string", "maxLength": 300 },
+        "lastTriggeredAtIso": { "type": "string", "maxLength": 40 },
+        "successCount": { "type": "integer" },
+        "failureCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["webhookId", "name", "targetUrl", "events", "enabled", "hasSecret", "successCount", "failureCount", "createdAt", "updatedAt"]
+    },
+    "ExternalAdapter": {
+      "title": "ExternalAdapter",
+      "description": "Extensible RUKN CONNECT provider adapter configured via the 12-Step Smart Connection Wizard (secrets vaulted on server).",
+      "type": "object",
+      "properties": {
+        "adapterId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "providerCode": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "category": { "type": "string", "enum": ["WALLET", "PAYMENT_GATEWAY", "BANK", "SMS", "BILLING", "IDENTITY"] },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "baseUrl": { "type": "string", "maxLength": 300 },
+        "verifyPath": { "type": "string", "maxLength": 160 },
+        "inquiryPath": { "type": "string", "maxLength": 160 },
+        "authType": { "type": "string", "enum": ["BEARER", "API_KEY_HEADER", "HMAC_SHA256", "MUTUAL_TLS", "PALPAY_V1", "JAWWALPAY_MPAY"] },
+        "merchantId": { "type": "string", "maxLength": 80 },
+        "hasCredentials": { "type": "boolean" },
+        "hasCertificate": { "type": "boolean" },
+        "certExpiryIso": { "type": "string", "maxLength": 40 },
+        "connectionStatus": { "type": "string", "enum": ["CONNECTED", "ERROR", "UNCONFIGURED", "TESTING"] },
+        "lastLatencyMs": { "type": "integer" },
+        "lastHttpStatus": { "type": "integer" },
+        "lastTestIso": { "type": "string", "maxLength": 40 },
+        "lastError": { "type": "string", "maxLength": 300 },
+        "enabled": { "type": "boolean" },
+        "wizardStepCompleted": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adapterId", "providerName", "providerCode", "category", "environment", "baseUrl", "authType", "hasCredentials", "hasCertificate", "connectionStatus", "enabled", "wizardStepCompleted", "createdAt", "updatedAt"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Encrypted AES-256-GCM backup snapshot metadata and restore verification log.",
+      "type": "object",
+      "properties": {
+        "backupId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "triggerType": { "type": "string", "enum": ["MANUAL", "SCHEDULED", "PRE_UPGRADE"] },
+        "encryptionAlg": { "type": "string", "enum": ["AES-256-GCM"] },
+        "checksumSha256": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "recordCount": { "type": "integer" },
+        "sizeBytes": { "type": "integer" },
+        "verified": { "type": "boolean" },
+        "lastVerifiedIso": { "type": "string", "maxLength": 40 },
+        "retentionDays": { "type": "integer" },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["COMPLETED", "VERIFIED", "FAILED"] },
+        "errorMessage": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["backupId", "label", "triggerType", "encryptionAlg", "checksumSha256", "recordCount", "sizeBytes", "verified", "retentionDays", "actorEmail", "status", "createdAt", "updatedAt"]
+    },
+    "InAppNotification": {
+      "title": "InAppNotification",
+      "description": "In-app alert notification for transfers, security logins, profile changes, and operational alerts.",
+      "type": "object",
+      "properties": {
+        "notifId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["TRANSFER", "SECURITY", "ACCOUNT", "SYSTEM", "BACKUP", "INTEGRATION"] },
+        "severity": { "type": "string", "enum": ["INFO", "SUCCESS", "WARNING", "CRITICAL"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 480 },
+        "relatedRef": { "type": "string", "maxLength": 80 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notifId", "uid", "category", "severity", "title", "body", "read", "createdAt", "updatedAt"]
+    },
+    "PalPayIntegration": {
+      "title": "PalPayIntegration",
+      "description": "PalPay Wallet integration config and connection counters isolated per environment (no plaintext secrets).",
+      "type": "object",
+      "properties": {
+        "integrationId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "enabled": { "type": "boolean" },
+        "baseUrl": { "type": "string", "minLength": 8, "maxLength": 300 },
+        "apiVersion": { "type": "string", "maxLength": 30 },
+        "authMode": { "type": "string", "maxLength": 40 },
+        "sourceHeader": { "type": "string", "maxLength": 40 },
+        "hisabiVer": { "type": "string", "maxLength": 40 },
+        "timeoutMs": { "type": "integer" },
+        "simulationMode": { "type": "boolean" },
+        "maxRetries": { "type": "integer" },
+        "strictTls": { "type": "boolean" },
+        "hasCredentials": { "type": "boolean" },
+        "connectionStatus": { "type": "string", "enum": ["CONNECTED", "ERROR", "UNCONFIGURED", "TESTING"] },
+        "lastTestIso": { "type": "string", "maxLength": 50 },
+        "lastSyncIso": { "type": "string", "maxLength": 50 },
+        "lastLatencyMs": { "type": "integer" },
+        "lastHttpStatus": { "type": "integer" },
+        "lastError": { "type": "string", "maxLength": 300 },
+        "successCount": { "type": "integer" },
+        "failureCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["integrationId", "environment", "enabled", "baseUrl", "apiVersion", "authMode", "timeoutMs", "hasCredentials", "connectionStatus", "successCount", "failureCount", "createdAt", "updatedAt"]
+    },
+    "PalPayAccount": {
+      "title": "PalPayAccount",
+      "description": "Linked or discovered PalPay wallet account metadata.",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "palpayAccountNo": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "accountTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "accountType": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "SUSPENDED"] },
+        "linkedWalletUid": { "type": "string", "maxLength": 128 },
+        "lastSyncedIso": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accountId", "palpayAccountNo", "accountTitle", "currency", "environment", "accountType", "status", "lastSyncedIso", "createdAt", "updatedAt"]
+    },
+    "PalPayBeneficiary": {
+      "title": "PalPayBeneficiary",
+      "description": "Verified PalPay beneficiary record without sensitive credentials.",
+      "type": "object",
+      "properties": {
+        "beneficiaryId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferType": { "type": "string", "enum": ["PAY_TO_FRIEND", "DIRECT_TRANSFER"] },
+        "identifier": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "verifiedName": { "type": "string", "minLength": 0, "maxLength": 140 },
+        "nameAvailable": { "type": "boolean" },
+        "bankNumber": { "type": "string", "maxLength": 16 },
+        "destinationCode": { "type": "string", "maxLength": 64 },
+        "destinationLabel": { "type": "string", "maxLength": 140 },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "verified": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["SANDBOX_SIMULATION", "SANDBOX_API", "PRODUCTION_API"] },
+        "lastVerifiedIso": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["beneficiaryId", "ownerUid", "transferType", "identifier", "verifiedName", "environment", "verified", "source", "lastVerifiedIso", "createdAt", "updatedAt"]
+    },
+    "PalPayTransferRequest": {
+      "title": "PalPayTransferRequest",
+      "description": "Two-phase PalPay initial preTransfer/prePayToFriendTransfer request awaiting independent confirmation.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "transferType": { "type": "string", "enum": ["PAY_TO_FRIEND", "DIRECT_TRANSFER"] },
+        "senderAccountNumber": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "beneficiaryIdentifier": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "beneficiaryName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "amountMinor": { "type": "integer" },
+        "feeMinor": { "type": "integer" },
+        "totalAmountMinor": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "description": { "type": "string", "maxLength": 240 },
+        "operationRef": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "providerRequestToken": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["REQUESTED", "AWAITING_CONFIRMATION", "CONFIRMED", "CANCELLED", "EXPIRED", "FAILED"] },
+        "source": { "type": "string", "enum": ["SANDBOX_SIMULATION", "SANDBOX_API", "PRODUCTION_API"] },
+        "expiresAtIso": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "ownerUid", "environment", "transferType", "senderAccountNumber", "beneficiaryIdentifier", "beneficiaryName", "amountMinor", "feeMinor", "totalAmountMinor", "currency", "operationRef", "providerRequestToken", "idempotencyKey", "status", "source", "createdAt", "updatedAt"]
+    },
+    "PalPayTransaction": {
+      "title": "PalPayTransaction",
+      "description": "PalPay transfer execution record with explicit lifecycle status and provider source.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "palpayReference": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "senderAccount": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "beneficiaryAccount": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "beneficiaryName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "transferType": { "type": "string", "enum": ["PAY_TO_FRIEND", "DIRECT_TRANSFER"] },
+        "amountMinor": { "type": "integer" },
+        "feeMinor": { "type": "integer" },
+        "totalAmountMinor": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "description": { "type": "string", "maxLength": 240 },
+        "idempotencyKey": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "status": { "type": "string", "enum": ["Pending", "Processing", "Successful", "Failed", "Reversed", "Unknown"] },
+        "responseMessage": { "type": "string", "maxLength": 300 },
+        "source": { "type": "string", "enum": ["SANDBOX_SIMULATION", "SANDBOX_API", "PRODUCTION_API"] },
+        "httpStatus": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "executedAtIso": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "requestId", "ownerUid", "palpayReference", "senderAccount", "beneficiaryAccount", "beneficiaryName", "transferType", "amountMinor", "feeMinor", "totalAmountMinor", "currency", "idempotencyKey", "environment", "status", "responseMessage", "source", "executedAtIso", "createdAt", "updatedAt"]
+    },
+    "PalPayApiLog": {
+      "title": "PalPayApiLog",
+      "description": "Redacted PalPay API telemetry log (strictly forbids PIN, OTP, API keys, and tokens).",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "endpointPath": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "httpMethod": { "type": "string", "enum": ["POST", "GET"] },
+        "operationName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "requestSummary": { "type": "string", "maxLength": 600 },
+        "responseSummary": { "type": "string", "maxLength": 600 },
+        "httpStatus": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "outcome": { "type": "string", "enum": ["SUCCESS", "FAILED", "ERROR"] },
+        "source": { "type": "string", "enum": ["SANDBOX_SIMULATION", "SANDBOX_API", "PRODUCTION_API"] },
+        "correlationRef": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "environment", "endpointPath", "httpMethod", "operationName", "requestSummary", "responseSummary", "httpStatus", "latencyMs", "outcome", "source", "createdAt"]
+    },
+    "PalPayReconciliation": {
+      "title": "PalPayReconciliation",
+      "description": "Reconciliation matching internal PalPay transfers against provider transfersHistory/ministatement.",
+      "type": "object",
+      "properties": {
+        "reconId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "palpayReference": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "internalAmountMinor": { "type": "integer" },
+        "providerAmountMinor": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "internalStatus": { "type": "string", "enum": ["Pending", "Processing", "Successful", "Failed", "Reversed", "Unknown"] },
+        "providerStatus": { "type": "string", "maxLength": 60 },
+        "matchStatus": { "type": "string", "enum": ["MATCHED", "MISMATCH", "MISSING_ON_PROVIDER", "PENDING_CHECK"] },
+        "discrepancyNote": { "type": "string", "maxLength": 300 },
+        "checkedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "checkedAtIso": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reconId", "txId", "palpayReference", "environment", "internalAmountMinor", "providerAmountMinor", "currency", "internalStatus", "providerStatus", "matchStatus", "checkedByUid", "checkedAtIso", "createdAt", "updatedAt"]
+    },
+    "PalPayIntegrationSettings": {
+      "title": "PalPayIntegrationSettings",
+      "description": "Global operational and safety policy toggles for PalPay integration.",
+      "type": "object",
+      "properties": {
+        "settingId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activeEnvironment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "sandboxSimulationEnabled": { "type": "boolean" },
+        "strictIdempotencyEnabled": { "type": "boolean" },
+        "requireConfirmationScreen": { "type": "boolean" },
+        "requireStatusCheckBeforeRetry": { "type": "boolean" },
+        "defaultCurrency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "connectTimeoutMs": { "type": "integer" },
+        "readTimeoutMs": { "type": "integer" },
+        "maxRetries": { "type": "integer" },
+        "strictTls": { "type": "boolean" },
+        "apiVersion": { "type": "string", "maxLength": 30 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["settingId", "activeEnvironment", "sandboxSimulationEnabled", "strictIdempotencyEnabled", "requireConfirmationScreen", "requireStatusCheckBeforeRetry", "defaultCurrency", "connectTimeoutMs", "readTimeoutMs", "maxRetries", "updatedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "RBAC admin and staff accounts."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/CustomerAccount" },
+      "description": "Operational citizen wallet account summary."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/CustomerPrivateProfile" },
+      "description": "Strict PII-isolated citizen identity and contact data."
+    },
+    "/users/{uid}/kyc_media/{mediaId}": {
+      "schema": { "$ref": "#/entities/KycMediaBundle" },
+      "description": "Strict PII-isolated citizen ID card photos and selfie verification images."
+    },
+    "/users/{uid}/saved_receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/SavedReceipt" },
+      "description": "Immutable citizen-saved official transaction receipts indexed strictly by txId."
+    },
+    "/directory/{accountNumber}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Zero-PII transfer recipient lookup directory."
+    },
+    "/wallets/{walletId}": {
+      "schema": { "$ref": "#/entities/Wallet" },
+      "description": "Multi-currency citizen wallets (ILS, USD, JOD)."
+    },
+    "/kyc_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/KycCase" },
+      "description": "KYC review queue and decision records."
+    },
+    "/ledger_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/LedgerTransaction" },
+      "description": "Immutable double-entry transaction headers."
+    },
+    "/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Immutable double-entry debit/credit legs."
+    },
+    "/cash_withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/CashWithdrawal" },
+      "description": "Zero-fee cash withdrawal reservations and agent payout records."
+    },
+    "/aid_programs/{programId}": {
+      "schema": { "$ref": "#/entities/AidProgram" },
+      "description": "External funding & humanitarian aid programs."
+    },
+    "/aid_allocations/{allocationId}": {
+      "schema": { "$ref": "#/entities/AidAllocation" },
+      "description": "Beneficiary aid allocations linked to source programs."
+    },
+    "/merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/Merchant" },
+      "description": "Registered merchants."
+    },
+    "/cash_agents/{agentId}": {
+      "schema": { "$ref": "#/entities/CashAgent" },
+      "description": "Approved cash withdrawal agents."
+    },
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Central Super Admin settings and kill switches."
+    },
+    "/integrations/{providerId}": {
+      "schema": { "$ref": "#/entities/IntegrationProvider" },
+      "description": "External integration provider status (no secrets)."
+    },
+    "/corporate_account/{docId}": {
+      "schema": { "$ref": "#/entities/CorporateAccount" },
+      "description": "Corporate revenue & operating account summary."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Citizen support tickets."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit log entries."
+    },
+    "/sms_outbox/{msgId}": {
+      "schema": { "$ref": "#/entities/SmsOutboxMessage" },
+      "description": "SMS notification outbox."
+    },
+    "/recovery_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/RecoveryRequest" },
+      "description": "Customer Access Recovery Center records."
+    },
+    "/payment_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/PaymentRequest" },
+      "description": "Digital payment requests and QR invoices between verified RUKN accounts."
+    },
+    "/external_wallet_rails/{railId}": {
+      "schema": { "$ref": "#/entities/ExternalWalletRail" },
+      "description": "Configured external wallet partner API endpoints and connection telemetry (no secrets)."
+    },
+    "/external_transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/ExternalWalletTransfer" },
+      "description": "Direct API-only outbound transfer records to external wallet providers."
+    },
+    "/sms_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/SmsTemplate" },
+      "description": "Database-persisted editable SMS templates mapped to RUKN financial & KYC operations."
+    },
+    "/sms_template_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SmsTemplateAuditLog" },
+      "description": "Immutable audit trail of admin edits to SMS templates."
+    },
+    "/security_events/{eventId}": {
+      "schema": { "$ref": "#/entities/SecurityEvent" },
+      "description": "Immutable security monitoring and anomaly alerts."
+    },
+    "/user_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Active device session registry with global sign-out revocation."
+    },
+    "/approval_requests/{approvalId}": {
+      "schema": { "$ref": "#/entities/ApprovalRequest" },
+      "description": "Dual-approval maker-checker queue for sensitive financial/operational actions."
+    },
+    "/webhook_endpoints/{webhookId}": {
+      "schema": { "$ref": "#/entities/WebhookEndpoint" },
+      "description": "Registered HMAC-signed webhook endpoints (no plaintext secrets)."
+    },
+    "/external_adapters/{adapterId}": {
+      "schema": { "$ref": "#/entities/ExternalAdapter" },
+      "description": "Extensible RUKN CONNECT provider adapters created via 12-Step Wizard (no plaintext secrets)."
+    },
+    "/backup_snapshots/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshot" },
+      "description": "Encrypted AES-256-GCM backup snapshot audit metadata."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/InAppNotification" },
+      "description": "In-app notifications for transfers, security logins, and system alerts."
+    },
+    "/palpay_integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/PalPayIntegration" },
+      "description": "Environment-isolated PalPay Wallet integration configuration and counters."
+    },
+    "/palpay_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/PalPayAccount" },
+      "description": "Discovered and linked PalPay accounts metadata."
+    },
+    "/palpay_beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/PalPayBeneficiary" },
+      "description": "Verified PalPay beneficiary records."
+    },
+    "/palpay_transfer_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PalPayTransferRequest" },
+      "description": "Two-phase PalPay preTransfer requests awaiting independent confirmation."
+    },
+    "/palpay_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/PalPayTransaction" },
+      "description": "Executed PalPay transaction ledger and status records."
+    },
+    "/palpay_api_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PalPayApiLog" },
+      "description": "Redacted PalPay API telemetry logs (zero secrets, zero PIN/OTP)."
+    },
+    "/palpay_reconciliation/{reconId}": {
+      "schema": { "$ref": "#/entities/PalPayReconciliation" },
+      "description": "PalPay transaction reconciliation records against provider statements."
+    },
+    "/palpay_integration_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PalPayIntegrationSettings" },
+      "description": "Global PalPay safety policies, environment selector, and connection timeouts."
+    }
+  }
+}

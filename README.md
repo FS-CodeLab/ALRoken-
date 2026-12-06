@@ -1,11 +1,26 @@
-<div align="center">
+# RUKN WALLET 2026 – الركن
+**المنظومة المالية الرقمية المتكاملة**
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+الدعم الرسمي عبر واتساب: **0594344675** · [https://wa.me/970594344675](https://wa.me/970594344675)
 
-  <h1>Built with AI Studio</h2>
+## المكونات الرئيسية
+1. **تطبيق المواطن (Citizen App)**: تسجيل من 5 مراحل (بيانات شخصية، تحقق جوال E.164 عبر OTP، رمز دخول سريع PIN، رفع مستندات KYC، ومراجعة الإدارة)، محافظ مستقلة (`ILS`, `USD`, `JOD`) مع فصل المتاح والمحجوز والمقيد والمعلق، تحويلات بنمط عمولة `EXTRA`، سحب نقدي مجاني `0.00 ₪` لدى الوكلاء، دفع للتجار، اشتراك SMS الشهري `5.00 ₪`، وكشوف حساب قابلة للتصدير `CSV / Excel` وطباعة `PDF`.
+2. **لوحة الإدارة والمدير العام (Admin & Super Admin Control Center)**: محرك مراجعة KYC، مركز استعادة حسابات المواطنين، التحكم بالعمليات المالية ومفاتيح الإيقاف المركزية، القيد العكسي في دفتر الأستاذ المزدوج، حساب الشركة والصرف الفردي والجماعي، محرك المساعدات والتمويل الخارجي، التجار والوكلاء، مركز التكاملات `RUKN INTEGRATIONS HUB`، وسجل التدقيق غير القابل للحذف.
+3. **الموقع الإلكتروني الرسمي**: واجهة تعريفية فاخرة بهوية الركن (`#172C46` Royal Navy، `#C6A66B` Luxury Gold، `#F8F7F3` Ivory)، جدول التعرفة الشفاف، الأسئلة الشائعة، وروابط الدعم والتوثيق.
+4. **المحرك الخلفي والأمان**: Express + TypeScript (`server.ts`)، Firebase Auth (Google Sign-In) + Firestore مع قواعد أمان Zero-Trust (`firestore.rules`)، وحسابات مالية بوحدات صغرى صحيحة دون فواصل عائمة.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## التشغيل والاختبار
+```bash
+npm install
+npm test        # تشغيل اختبارات المحرك المالي والعمولات والمساعدات وRBAC
+npm run lint    # فحص TypeScript
+npm run build   # بناء تطبيق الإنتاج
+npm run dev     # تشغيل الخادم والواجهة على المنفذ 3000
+```
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+## الملفات المرجعية
+- `firebase-blueprint.json`: مخطط كيانات Firestore.
+- `firestore.rules`: قواعد الأمان المعتمدة والمدققة عبر `@firebase/eslint-plugin-security-rules`.
+- `security_spec.md`: مواصفات الأمان وحالات الاختبار العدائية.
+- `docs/database.sql`: مخطط قاعدة بيانات PostgreSQL المرجعي.
+- `.env.example`: متغيرات البيئة دون أي أسرار.

@@ -1,0 +1,126 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --rukn-navy: #172C46;
+    --rukn-navy-deep: #0F1E32;
+    --rukn-gold: #C6A66B;
+    --rukn-gold-dark: #A6864B;
+    --rukn-ivory: #F8F7F3;
+    --rukn-gray: #EEF1F5;
+    --rukn-white: #FFFFFF;
+  }
+
+  html {
+    font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes ruknFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ruknModalPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ruknBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ruknCheckRing {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ruknCheckStroke {
+  0% {
+    stroke-dashoffset: 48;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-rukn-enter {
+  animation: ruknFadeUp 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-rukn-modal {
+  animation: ruknModalPop 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-rukn-backdrop {
+  animation: ruknBackdropFade 200ms ease-out forwards;
+}
+
+.animate-rukn-check-ring {
+  animation: ruknCheckRing 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-rukn-check-stroke {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: ruknCheckStroke 380ms cubic-bezier(0.22, 1, 0.36, 1) 140ms forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rukn-enter,
+  .animate-rukn-modal,
+  .animate-rukn-backdrop,
+  .animate-rukn-check-ring,
+  .animate-rukn-check-stroke {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #172C46 !important;
+  }
+}

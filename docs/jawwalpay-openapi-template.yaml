@@ -1,0 +1,147 @@
+openapi: 3.1.0
+info:
+  title: Jawwal Pay Partner Bridge Template (UNVERIFIED PLACEHOLDER)
+  version: 0.0.1-template
+  description: |
+    TEMPLATE ONLY — NOT AN OFFICIAL JAWWAL PAY PRODUCTION SPECIFICATION.
+    Replace server URL, paths, and security schemas strictly with official documentation
+    provided by Jawwal Pay during merchant/partner onboarding.
+servers:
+  - url: https://PARTNER-GATEWAY.EXAMPLE.INVALID/v1
+    description: Unverified placeholder host — do not call in production
+paths:
+  /recipients/verify:
+    post:
+      summary: Verify Jawwal Pay recipient wallet before transfer (template)
+      parameters:
+        - name: X-Rukn-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Rukn-Signature
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: X-Merchant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipientIdentifier, currency, sourceSystem]
+              properties:
+                recipientIdentifier:
+                  type: string
+                mobileNumber:
+                  type: string
+                currency:
+                  type: string
+                  enum: [ILS, USD, JOD]
+                sourceSystem:
+                  type: string
+                  const: RUKN_WALLET
+      responses:
+        '200':
+          description: Recipient verified
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  recipientName:
+                    type: string
+                  status:
+                    type: string
+  /transfers:
+    post:
+      summary: Execute outbound partner transfer to Jawwal Pay wallet (template)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Rukn-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Rukn-Signature
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: X-Merchant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceSystem, referenceNumber, idempotencyKey, recipient, amountMinor, amount, currency]
+              properties:
+                sourceSystem:
+                  type: string
+                  const: RUKN_WALLET
+                referenceNumber:
+                  type: string
+                idempotencyKey:
+                  type: string
+                merchantId:
+                  type: string
+                sender:
+                  type: object
+                  properties:
+                    accountNumber:
+                      type: string
+                    displayName:
+                      type: string
+                recipient:
+                  type: object
+                  properties:
+                    walletIdentifier:
+                      type: string
+                amountMinor:
+                  type: integer
+                amount:
+                  type: string
+                currency:
+                  type: string
+                  enum: [ILS, USD, JOD]
+                note:
+                  type: string
+                timestamp:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Transfer settled by Jawwal Pay gateway
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transactionId:
+                    type: string
+                  status:
+                    type: string
+components:
+  securitySchemes:
+    PartnerBearerAuth:
+      type: http
+      scheme: bearer
+security:
+  - PartnerBearerAuth: []

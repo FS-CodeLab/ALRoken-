@@ -1,0 +1,1935 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Definitions
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Zero-lookup root admin check (safe inside allow list)
+    function isRootAdmin() {
+      return isSignedIn() && request.auth.token.email == 'fras57112@gmail.com';
+    }
+
+    // Full RBAC admin check (safe for get/create/update/delete)
+    function isAdmin() {
+      return isRootAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isCurrency(c) {
+      return c in ['ILS', 'USD', 'JOD'];
+    }
+
+    function isKycStatus(s) {
+      return s in ['PENDING', 'PHONE_VERIFIED', 'UNDER_REVIEW', 'VERIFIED', 'REJECTED', 'SUSPENDED', 'RESTRICTED'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAdminUser(d) {
+      return d.keys().hasAll(['uid', 'email', 'fullName', 'role', 'active', 'mfaRequired', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'fullName', 'role', 'active', 'mfaRequired', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 200
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 120
+        && d.role in ['SUPER_ADMIN', 'FINANCE_MANAGER', 'KYC_OFFICER', 'COMPLIANCE_OFFICER', 'RISK_MANAGER', 'OPERATIONS_MANAGER', 'CUSTOMER_SUPPORT', 'MERCHANT_MANAGER', 'AGENT_MANAGER', 'AUDITOR', 'DATA_ANALYST', 'INTEGRATIONS_OFFICER', 'STAFF']
+        && d.active is bool
+        && d.mfaRequired is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCustomerAccount(d) {
+      return d.keys().hasAll(['uid', 'username', 'displayName', 'accountNumber', 'walletNumber', 'kycStatus', 'smsSubscriptionConsent', 'balanceInSmsConsent', 'preferredCurrency', 'preferredLang', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'username', 'displayName', 'accountNumber', 'walletNumber', 'kycStatus', 'pinHash', 'pinAttempts', 'smsSubscriptionConsent', 'balanceInSmsConsent', 'preferredCurrency', 'preferredLang', 'dailyTransferLimitMinor', 'monthlyTransferLimitMinor', 'frozenReason', 'activeSessionVersion', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.username is string && d.username.size() >= 3 && d.username.size() <= 40
+        && d.displayName is string && d.displayName.size() >= 2 && d.displayName.size() <= 120
+        && d.accountNumber is string && d.accountNumber.size() >= 6 && d.accountNumber.size() <= 32
+        && d.walletNumber is string && d.walletNumber.size() >= 6 && d.walletNumber.size() <= 32
+        && isKycStatus(d.kycStatus)
+        && (!('pinHash' in d) || (d.pinHash is string && d.pinHash.size() <= 128))
+        && (!('pinAttempts' in d) || (d.pinAttempts is int && d.pinAttempts >= 0 && d.pinAttempts <= 10))
+        && d.smsSubscriptionConsent is bool
+        && d.balanceInSmsConsent is bool
+        && isCurrency(d.preferredCurrency)
+        && d.preferredLang in ['ar', 'en']
+        && (!('dailyTransferLimitMinor' in d) || (d.dailyTransferLimitMinor is int && d.dailyTransferLimitMinor >= 0))
+        && (!('monthlyTransferLimitMinor' in d) || (d.monthlyTransferLimitMinor is int && d.monthlyTransferLimitMinor >= 0))
+        && (!('frozenReason' in d) || (d.frozenReason is string && d.frozenReason.size() <= 240))
+        && (!('activeSessionVersion' in d) || (d.activeSessionVersion is int && d.activeSessionVersion >= 1 && d.activeSessionVersion <= 1000000))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCustomerPrivateProfile(d) {
+      return d.keys().hasAll(['uid', 'firstName', 'fatherName', 'familyName', 'fullName', 'nationalId', 'birthDate', 'gender', 'city', 'phoneE164', 'phoneVerified', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'firstName', 'fatherName', 'grandfatherName', 'familyName', 'fullName', 'nationalId', 'birthDate', 'gender', 'city', 'district', 'address', 'phoneE164', 'phoneVerified', 'email', 'idFrontUploaded', 'idBackUploaded', 'selfieUploaded', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.firstName is string && d.firstName.size() >= 1 && d.firstName.size() <= 60
+        && d.fatherName is string && d.fatherName.size() >= 1 && d.fatherName.size() <= 60
+        && (!('grandfatherName' in d) || (d.grandfatherName is string && d.grandfatherName.size() <= 60))
+        && d.familyName is string && d.familyName.size() >= 1 && d.familyName.size() <= 60
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 150
+        && d.nationalId is string && d.nationalId.size() >= 5 && d.nationalId.size() <= 30
+        && d.birthDate is string && d.birthDate.size() >= 4 && d.birthDate.size() <= 20
+        && d.gender in ['MALE', 'FEMALE']
+        && d.city is string && d.city.size() >= 1 && d.city.size() <= 60
+        && (!('district' in d) || (d.district is string && d.district.size() <= 60))
+        && (!('address' in d) || (d.address is string && d.address.size() <= 200))
+        && d.phoneE164 is string && d.phoneE164.size() >= 8 && d.phoneE164.size() <= 20 && d.phoneE164.matches('^\\+[0-9]{7,18}$')
+        && d.phoneVerified is bool
+        && (!('email' in d) || (d.email is string && d.email.size() <= 200))
+        && (!('idFrontUploaded' in d) || d.idFrontUploaded is bool)
+        && (!('idBackUploaded' in d) || d.idBackUploaded is bool)
+        && (!('selfieUploaded' in d) || d.selfieUploaded is bool)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidDirectoryEntry(d) {
+      return d.keys().hasAll(['uid', 'accountNumber', 'walletNumber', 'username', 'displayName', 'phoneHash', 'kycStatus', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'accountNumber', 'walletNumber', 'username', 'displayName', 'phoneHash', 'kycStatus', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.accountNumber is string && d.accountNumber.size() >= 6 && d.accountNumber.size() <= 32
+        && d.walletNumber is string && d.walletNumber.size() >= 6 && d.walletNumber.size() <= 32
+        && d.username is string && d.username.size() >= 3 && d.username.size() <= 40
+        && d.displayName is string && d.displayName.size() >= 2 && d.displayName.size() <= 120
+        && d.phoneHash is string && d.phoneHash.size() >= 32 && d.phoneHash.size() <= 128
+        && isKycStatus(d.kycStatus)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidWallet(d) {
+      return d.keys().hasAll(['walletId', 'uid', 'accountNumber', 'walletNumber', 'currency', 'personalAvailableMinor', 'personalReservedMinor', 'personalPendingMinor', 'aidAvailableMinor', 'aidRestrictedMinor', 'aidReservedMinor', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['walletId', 'uid', 'accountNumber', 'walletNumber', 'currency', 'personalAvailableMinor', 'personalReservedMinor', 'personalPendingMinor', 'aidAvailableMinor', 'aidRestrictedMinor', 'aidReservedMinor', 'status', 'lastTxId', 'createdAt', 'updatedAt'])
+        && isValidId(d.walletId)
+        && isValidId(d.uid)
+        && d.accountNumber is string && d.accountNumber.size() >= 6 && d.accountNumber.size() <= 32
+        && d.walletNumber is string && d.walletNumber.size() >= 6 && d.walletNumber.size() <= 32
+        && isCurrency(d.currency)
+        && d.personalAvailableMinor is int && d.personalAvailableMinor >= 0
+        && d.personalReservedMinor is int && d.personalReservedMinor >= 0
+        && d.personalPendingMinor is int && d.personalPendingMinor >= 0
+        && d.aidAvailableMinor is int && d.aidAvailableMinor >= 0
+        && d.aidRestrictedMinor is int && d.aidRestrictedMinor >= 0
+        && d.aidReservedMinor is int && d.aidReservedMinor >= 0
+        && d.status in ['ACTIVE', 'FROZEN', 'RESTRICTED']
+        && (!('lastTxId' in d) || (d.lastTxId is string && d.lastTxId.size() <= 128))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidKycCase(d) {
+      return d.keys().hasAll(['caseId', 'uid', 'fullName', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['caseId', 'uid', 'fullName', 'nationalIdLast4', 'city', 'status', 'reviewerUid', 'reviewerNote', 'rejectionReason', 'requestedCorrection', 'decisionReasonCode', 'checklistSummary', 'hasMediaImages', 'createdAt', 'updatedAt'])
+        && isValidId(d.caseId)
+        && isValidId(d.uid)
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 150
+        && (!('nationalIdLast4' in d) || (d.nationalIdLast4 is string && d.nationalIdLast4.size() <= 10))
+        && (!('city' in d) || (d.city is string && d.city.size() <= 60))
+        && isKycStatus(d.status)
+        && (!('reviewerUid' in d) || (d.reviewerUid is string && d.reviewerUid.size() <= 128))
+        && (!('reviewerNote' in d) || (d.reviewerNote is string && d.reviewerNote.size() <= 500))
+        && (!('rejectionReason' in d) || (d.rejectionReason is string && d.rejectionReason.size() <= 300))
+        && (!('requestedCorrection' in d) || (d.requestedCorrection is string && d.requestedCorrection.size() <= 300))
+        && (!('decisionReasonCode' in d) || (d.decisionReasonCode is string && d.decisionReasonCode.size() <= 60))
+        && (!('checklistSummary' in d) || (d.checklistSummary is string && d.checklistSummary.size() <= 300))
+        && (!('hasMediaImages' in d) || d.hasMediaImages is bool)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidKycMediaBundle(d) {
+      return d.keys().hasAll(['uid', 'idFrontDataUrl', 'idBackDataUrl', 'selfieDataUrl', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'idFrontDataUrl', 'idBackDataUrl', 'selfieDataUrl', 'idFrontMeta', 'idBackMeta', 'selfieMeta', 'capturedAt', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && d.idFrontDataUrl is string && d.idFrontDataUrl.size() >= 20 && d.idFrontDataUrl.size() <= 260000 && d.idFrontDataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && d.idBackDataUrl is string && d.idBackDataUrl.size() >= 20 && d.idBackDataUrl.size() <= 260000 && d.idBackDataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && d.selfieDataUrl is string && d.selfieDataUrl.size() >= 20 && d.selfieDataUrl.size() <= 260000 && d.selfieDataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && (!('idFrontMeta' in d) || (d.idFrontMeta is string && d.idFrontMeta.size() <= 120))
+        && (!('idBackMeta' in d) || (d.idBackMeta is string && d.idBackMeta.size() <= 120))
+        && (!('selfieMeta' in d) || (d.selfieMeta is string && d.selfieMeta.size() <= 120))
+        && (!('capturedAt' in d) || (d.capturedAt is string && d.capturedAt.size() <= 40))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSmsDeliveryStatus(s) {
+      return s in ['NONE', 'QUEUED', 'SENDING', 'SENT', 'FAILED', 'RETRYING', 'SKIPPED'];
+    }
+
+    function isValidLedgerTransaction(d) {
+      return d.keys().hasAll(['txId', 'referenceNumber', 'idempotencyKey', 'type', 'currency', 'senderUid', 'recipientUid', 'amountMinor', 'feeMinor', 'totalDebitMinor', 'lineageClassification', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['txId', 'referenceNumber', 'idempotencyKey', 'type', 'currency', 'senderUid', 'recipientUid', 'senderName', 'recipientName', 'amountMinor', 'feeMinor', 'totalDebitMinor', 'feeRuleSnapshot', 'fundingSourceId', 'aidProgramId', 'lineageClassification', 'status', 'reversalOfTxId', 'note', 'senderBalanceBeforeMinor', 'senderBalanceAfterMinor', 'recipientBalanceBeforeMinor', 'recipientBalanceAfterMinor', 'senderSmsMsgId', 'recipientSmsMsgId', 'senderSmsStatus', 'recipientSmsStatus', 'senderSmsError', 'recipientSmsError', 'createdAt', 'updatedAt'])
+        && isValidId(d.txId)
+        && d.referenceNumber is string && d.referenceNumber.size() >= 6 && d.referenceNumber.size() <= 40
+        && d.idempotencyKey is string && d.idempotencyKey.size() >= 6 && d.idempotencyKey.size() <= 128
+        && d.type in ['P2P_TRANSFER', 'AID_TRANSFER', 'CASH_WITHDRAWAL', 'DEPOSIT', 'MERCHANT_PAYMENT', 'BILL_PAYMENT', 'SUBSCRIPTION_FEE', 'CORPORATE_DISBURSEMENT', 'REVERSAL', 'FX_EXCHANGE', 'EXTERNAL_API_TRANSFER']
+        && isCurrency(d.currency)
+        && isValidId(d.senderUid)
+        && isValidId(d.recipientUid)
+        && (!('senderName' in d) || (d.senderName is string && d.senderName.size() <= 150))
+        && (!('recipientName' in d) || (d.recipientName is string && d.recipientName.size() <= 150))
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.feeMinor is int && d.feeMinor >= 0
+        && d.totalDebitMinor is int && d.totalDebitMinor == d.amountMinor + d.feeMinor
+        && (!('feeRuleSnapshot' in d) || (d.feeRuleSnapshot is string && d.feeRuleSnapshot.size() <= 200))
+        && (!('fundingSourceId' in d) || (d.fundingSourceId is string && d.fundingSourceId.size() <= 128))
+        && (!('aidProgramId' in d) || (d.aidProgramId is string && d.aidProgramId.size() <= 128))
+        && d.lineageClassification in ['PERSONAL', 'AID_RESTRICTED', 'CORPORATE']
+        && d.status in ['CREATED', 'PENDING', 'RESERVED', 'APPROVED', 'POSTED', 'CASH_PAID', 'SETTLED', 'CANCELLED', 'EXPIRED', 'REVERSED', 'DISPUTED']
+        && (!('reversalOfTxId' in d) || (d.reversalOfTxId is string && d.reversalOfTxId.size() <= 128))
+        && (!('note' in d) || (d.note is string && d.note.size() <= 240))
+        && (!('senderBalanceBeforeMinor' in d) || (d.senderBalanceBeforeMinor is int && d.senderBalanceBeforeMinor >= 0))
+        && (!('senderBalanceAfterMinor' in d) || (d.senderBalanceAfterMinor is int && d.senderBalanceAfterMinor >= 0))
+        && (!('recipientBalanceBeforeMinor' in d) || (d.recipientBalanceBeforeMinor is int && d.recipientBalanceBeforeMinor >= 0))
+        && (!('recipientBalanceAfterMinor' in d) || (d.recipientBalanceAfterMinor is int && d.recipientBalanceAfterMinor >= 0))
+        && (!('senderSmsMsgId' in d) || (d.senderSmsMsgId is string && d.senderSmsMsgId.size() <= 128))
+        && (!('recipientSmsMsgId' in d) || (d.recipientSmsMsgId is string && d.recipientSmsMsgId.size() <= 128))
+        && (!('senderSmsStatus' in d) || isValidSmsDeliveryStatus(d.senderSmsStatus))
+        && (!('recipientSmsStatus' in d) || isValidSmsDeliveryStatus(d.recipientSmsStatus))
+        && (!('senderSmsError' in d) || (d.senderSmsError is string && d.senderSmsError.size() <= 240))
+        && (!('recipientSmsError' in d) || (d.recipientSmsError is string && d.recipientSmsError.size() <= 240))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(d) {
+      return d.keys().hasAll(['entryId', 'txId', 'referenceNumber', 'uid', 'accountCode', 'direction', 'currency', 'amountMinor', 'balanceAfterMinor', 'createdAt'])
+        && d.keys().hasOnly(['entryId', 'txId', 'referenceNumber', 'uid', 'accountCode', 'direction', 'currency', 'amountMinor', 'balanceAfterMinor', 'fundingSourceId', 'createdAt'])
+        && isValidId(d.entryId)
+        && isValidId(d.txId)
+        && d.referenceNumber is string && d.referenceNumber.size() >= 6 && d.referenceNumber.size() <= 40
+        && isValidId(d.uid)
+        && d.accountCode is string && d.accountCode.size() >= 2 && d.accountCode.size() <= 60
+        && d.direction in ['DEBIT', 'CREDIT']
+        && isCurrency(d.currency)
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.balanceAfterMinor is int && d.balanceAfterMinor >= 0
+        && (!('fundingSourceId' in d) || (d.fundingSourceId is string && d.fundingSourceId.size() <= 128))
+        && d.createdAt is timestamp;
+    }
+
+    function isValidCashWithdrawal(d) {
+      return d.keys().hasAll(['withdrawalId', 'uid', 'agentId', 'agentName', 'currency', 'amountMinor', 'feeMinor', 'codeHash', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['withdrawalId', 'uid', 'agentId', 'agentName', 'currency', 'amountMinor', 'feeMinor', 'codeHash', 'qrCodeDisplay', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.withdrawalId)
+        && isValidId(d.uid)
+        && isValidId(d.agentId)
+        && d.agentName is string && d.agentName.size() >= 2 && d.agentName.size() <= 120
+        && isCurrency(d.currency)
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.feeMinor is int && d.feeMinor == 0
+        && d.codeHash is string && d.codeHash.size() >= 8 && d.codeHash.size() <= 128
+        && (!('qrCodeDisplay' in d) || (d.qrCodeDisplay is string && d.qrCodeDisplay.size() <= 60))
+        && d.status in ['CREATED', 'PENDING', 'RESERVED', 'APPROVED', 'CASH_PAID', 'SETTLED', 'CANCELLED', 'EXPIRED', 'REVERSED', 'DISPUTED']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAidProgram(d) {
+      return d.keys().hasAll(['programId', 'name', 'funderName', 'fundingSourceId', 'currency', 'totalFundingMinor', 'disbursedMinor', 'beneficiaryCapMinor', 'allowTransfer', 'allowCashWithdrawal', 'allowMerchantPurchase', 'classificationAfterTransfer', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['programId', 'name', 'funderName', 'fundingSourceId', 'currency', 'totalFundingMinor', 'disbursedMinor', 'beneficiaryCapMinor', 'allowTransfer', 'allowCashWithdrawal', 'allowMerchantPurchase', 'allowSpecificMerchant', 'allowPartialSpending', 'allowSubscriptionFee', 'allowRefund', 'classificationAfterTransfer', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.programId)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 160
+        && d.funderName is string && d.funderName.size() >= 2 && d.funderName.size() <= 160
+        && d.fundingSourceId is string && d.fundingSourceId.size() >= 2 && d.fundingSourceId.size() <= 128
+        && isCurrency(d.currency)
+        && d.totalFundingMinor is int && d.totalFundingMinor >= 0
+        && d.disbursedMinor is int && d.disbursedMinor >= 0
+        && d.beneficiaryCapMinor is int && d.beneficiaryCapMinor >= 0
+        && d.allowTransfer is bool
+        && d.allowCashWithdrawal is bool
+        && d.allowMerchantPurchase is bool
+        && (!('allowSpecificMerchant' in d) || d.allowSpecificMerchant is bool)
+        && (!('allowPartialSpending' in d) || d.allowPartialSpending is bool)
+        && (!('allowSubscriptionFee' in d) || d.allowSubscriptionFee is bool)
+        && (!('allowRefund' in d) || d.allowRefund is bool)
+        && d.classificationAfterTransfer in ['PERSONAL', 'RESTRICTED']
+        && d.status in ['ACTIVE', 'PAUSED', 'EXPIRED']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAidAllocation(d) {
+      return d.keys().hasAll(['allocationId', 'programId', 'programName', 'fundingSourceId', 'uid', 'currency', 'amountMinor', 'remainingMinor', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['allocationId', 'programId', 'programName', 'fundingSourceId', 'funderName', 'uid', 'beneficiaryName', 'currency', 'amountMinor', 'remainingMinor', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.allocationId)
+        && isValidId(d.programId)
+        && d.programName is string && d.programName.size() >= 2 && d.programName.size() <= 160
+        && d.fundingSourceId is string && d.fundingSourceId.size() >= 2 && d.fundingSourceId.size() <= 128
+        && (!('funderName' in d) || (d.funderName is string && d.funderName.size() <= 160))
+        && isValidId(d.uid)
+        && (!('beneficiaryName' in d) || (d.beneficiaryName is string && d.beneficiaryName.size() <= 150))
+        && isCurrency(d.currency)
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.remainingMinor is int && d.remainingMinor >= 0
+        && d.status in ['ACTIVE', 'EXHAUSTED', 'EXPIRED', 'REVOKED']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMerchant(d) {
+      return d.keys().hasAll(['merchantId', 'name', 'merchantCode', 'category', 'city', 'status', 'dailyLimitMinor', 'settlementBalanceMinor', 'currency', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['merchantId', 'name', 'merchantCode', 'category', 'city', 'status', 'dailyLimitMinor', 'settlementBalanceMinor', 'currency', 'createdAt', 'updatedAt'])
+        && isValidId(d.merchantId)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 140
+        && d.merchantCode is string && d.merchantCode.size() >= 3 && d.merchantCode.size() <= 30
+        && d.category is string && d.category.size() >= 2 && d.category.size() <= 60
+        && d.city is string && d.city.size() >= 2 && d.city.size() <= 60
+        && d.status in ['APPROVED', 'SUSPENDED']
+        && d.dailyLimitMinor is int && d.dailyLimitMinor >= 0
+        && d.settlementBalanceMinor is int && d.settlementBalanceMinor >= 0
+        && isCurrency(d.currency)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCashAgent(d) {
+      return d.keys().hasAll(['agentId', 'name', 'agentCode', 'city', 'location', 'liquidityIlsMinor', 'liquidityUsdMinor', 'liquidityJodMinor', 'settlementDueMinor', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['agentId', 'name', 'agentCode', 'city', 'location', 'workingHours', 'liquidityIlsMinor', 'liquidityUsdMinor', 'liquidityJodMinor', 'settlementDueMinor', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.agentId)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 140
+        && d.agentCode is string && d.agentCode.size() >= 3 && d.agentCode.size() <= 30
+        && d.city is string && d.city.size() >= 2 && d.city.size() <= 60
+        && d.location is string && d.location.size() >= 2 && d.location.size() <= 180
+        && (!('workingHours' in d) || (d.workingHours is string && d.workingHours.size() <= 80))
+        && d.liquidityIlsMinor is int && d.liquidityIlsMinor >= 0
+        && d.liquidityUsdMinor is int && d.liquidityUsdMinor >= 0
+        && d.liquidityJodMinor is int && d.liquidityJodMinor >= 0
+        && d.settlementDueMinor is int && d.settlementDueMinor >= 0
+        && d.status in ['ACTIVE', 'SUSPENDED']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSystemConfig(d) {
+      return d.keys().hasAll(['systemName', 'supportWhatsapp', 'globalTransfersEnabled', 'globalDepositsEnabled', 'globalWithdrawalsEnabled', 'globalMerchantPaymentsEnabled', 'globalAidTransfersEnabled', 'globalCustomerRegistrationEnabled', 'maintenanceMode', 'over3000IlsFlatFeeMinor', 'monthlySmsFeeIlsMinor', 'latestAppVersion', 'minAppVersion', 'updatedAt'])
+        && d.keys().hasOnly(['systemName', 'supportWhatsapp', 'globalTransfersEnabled', 'globalDepositsEnabled', 'globalWithdrawalsEnabled', 'globalMerchantPaymentsEnabled', 'globalAidTransfersEnabled', 'globalCustomerRegistrationEnabled', 'maintenanceMode', 'over3000IlsFlatFeeMinor', 'monthlySmsFeeIlsMinor', 'fxUsdToIls', 'fxJodToIls', 'fxSpreadBps', 'globalFxEnabled', 'latestAppVersion', 'minAppVersion', 'updatedBy', 'updatedAt'])
+        && d.systemName is string && d.systemName.size() >= 2 && d.systemName.size() <= 100
+        && d.supportWhatsapp is string && d.supportWhatsapp.size() >= 5 && d.supportWhatsapp.size() <= 30
+        && d.globalTransfersEnabled is bool
+        && d.globalDepositsEnabled is bool
+        && d.globalWithdrawalsEnabled is bool
+        && d.globalMerchantPaymentsEnabled is bool
+        && d.globalAidTransfersEnabled is bool
+        && d.globalCustomerRegistrationEnabled is bool
+        && d.maintenanceMode is bool
+        && d.over3000IlsFlatFeeMinor is int && d.over3000IlsFlatFeeMinor >= 0
+        && d.monthlySmsFeeIlsMinor is int && d.monthlySmsFeeIlsMinor >= 0
+        && (!('fxUsdToIls' in d) || (d.fxUsdToIls is number && d.fxUsdToIls > 0 && d.fxUsdToIls <= 50))
+        && (!('fxJodToIls' in d) || (d.fxJodToIls is number && d.fxJodToIls > 0 && d.fxJodToIls <= 50))
+        && (!('fxSpreadBps' in d) || (d.fxSpreadBps is int && d.fxSpreadBps >= 0 && d.fxSpreadBps <= 1000))
+        && (!('globalFxEnabled' in d) || d.globalFxEnabled is bool)
+        && d.latestAppVersion is string && d.latestAppVersion.size() >= 1 && d.latestAppVersion.size() <= 24
+        && d.minAppVersion is string && d.minAppVersion.size() >= 1 && d.minAppVersion.size() <= 24
+        && (!('updatedBy' in d) || (d.updatedBy is string && d.updatedBy.size() <= 128))
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidIntegrationProvider(d) {
+      return d.keys().hasAll(['providerId', 'name', 'serviceType', 'environment', 'hasCredentials', 'enabled', 'connectionStatus', 'priority', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['providerId', 'name', 'serviceType', 'environment', 'baseUrl', 'senderName', 'hasCredentials', 'enabled', 'connectionStatus', 'priority', 'lastError', 'createdAt', 'updatedAt'])
+        && isValidId(d.providerId)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 100
+        && d.serviceType in ['SMS', 'KYC', 'OTP', 'PAYMENT', 'DEPOSIT', 'WITHDRAWAL', 'BANK', 'CURRENCY', 'BILLING', 'NOTIFICATIONS']
+        && d.environment in ['SANDBOX', 'PRODUCTION']
+        && (!('baseUrl' in d) || (d.baseUrl is string && d.baseUrl.size() <= 300))
+        && (!('senderName' in d) || (d.senderName is string && d.senderName.size() <= 32))
+        && d.hasCredentials is bool
+        && d.enabled is bool
+        && d.connectionStatus in ['CONNECTED', 'DISCONNECTED', 'ERROR', 'UNCONFIGURED']
+        && d.priority is int && d.priority >= 1 && d.priority <= 100
+        && (!('lastError' in d) || (d.lastError is string && d.lastError.size() <= 300))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCorporateAccount(d) {
+      return d.keys().hasAll(['commissionRevenueIlsMinor', 'subscriptionRevenueIlsMinor', 'serviceRevenueIlsMinor', 'operatingBalanceIlsMinor', 'expensesIlsMinor', 'merchantPayablesIlsMinor', 'agentPayablesIlsMinor', 'pendingEscrowIlsMinor', 'updatedAt'])
+        && d.keys().hasOnly(['commissionRevenueIlsMinor', 'subscriptionRevenueIlsMinor', 'serviceRevenueIlsMinor', 'operatingBalanceIlsMinor', 'expensesIlsMinor', 'merchantPayablesIlsMinor', 'agentPayablesIlsMinor', 'pendingEscrowIlsMinor', 'updatedAt'])
+        && d.commissionRevenueIlsMinor is int && d.commissionRevenueIlsMinor >= 0
+        && d.subscriptionRevenueIlsMinor is int && d.subscriptionRevenueIlsMinor >= 0
+        && d.serviceRevenueIlsMinor is int && d.serviceRevenueIlsMinor >= 0
+        && d.operatingBalanceIlsMinor is int && d.operatingBalanceIlsMinor >= 0
+        && d.expensesIlsMinor is int && d.expensesIlsMinor >= 0
+        && d.merchantPayablesIlsMinor is int && d.merchantPayablesIlsMinor >= 0
+        && d.agentPayablesIlsMinor is int && d.agentPayablesIlsMinor >= 0
+        && d.pendingEscrowIlsMinor is int && d.pendingEscrowIlsMinor >= 0
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(d) {
+      return d.keys().hasAll(['ticketId', 'ticketNumber', 'uid', 'customerName', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ticketId', 'ticketNumber', 'uid', 'customerName', 'category', 'subject', 'message', 'relatedTxRef', 'status', 'assignedTo', 'adminReply', 'createdAt', 'updatedAt'])
+        && isValidId(d.ticketId)
+        && d.ticketNumber is string && d.ticketNumber.size() >= 3 && d.ticketNumber.size() <= 30
+        && isValidId(d.uid)
+        && d.customerName is string && d.customerName.size() >= 2 && d.customerName.size() <= 140
+        && d.category in ['INQUIRY', 'COMPLAINT', 'TRANSACTION_DISPUTE', 'RECOVERY', 'GENERAL']
+        && d.subject is string && d.subject.size() >= 2 && d.subject.size() <= 160
+        && d.message is string && d.message.size() >= 4 && d.message.size() <= 1500
+        && (!('relatedTxRef' in d) || (d.relatedTxRef is string && d.relatedTxRef.size() <= 50))
+        && d.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']
+        && (!('assignedTo' in d) || (d.assignedTo is string && d.assignedTo.size() <= 120))
+        && (!('adminReply' in d) || (d.adminReply is string && d.adminReply.size() <= 1500))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['logId', 'actorUid', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'outcome', 'createdAt'])
+        && d.keys().hasOnly(['logId', 'actorUid', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'reason', 'outcome', 'createdAt'])
+        && isValidId(d.logId)
+        && isValidId(d.actorUid)
+        && d.actorEmail is string && d.actorEmail.size() >= 3 && d.actorEmail.size() <= 200
+        && d.actorRole is string && d.actorRole.size() >= 2 && d.actorRole.size() <= 40
+        && d.action is string && d.action.size() >= 2 && d.action.size() <= 80
+        && d.targetType is string && d.targetType.size() >= 2 && d.targetType.size() <= 40
+        && d.targetId is string && d.targetId.size() >= 1 && d.targetId.size() <= 128
+        && (!('reason' in d) || (d.reason is string && d.reason.size() <= 300))
+        && d.outcome in ['SUCCESS', 'DENIED', 'FAILED']
+        && d.createdAt is timestamp;
+    }
+
+    function isValidSmsPurpose(p) {
+      return p in [
+        'PHONE_VERIFICATION',
+        'LOGIN_VERIFICATION',
+        'PASSWORD_RESET',
+        'ACCOUNT_RECOVERY',
+        'PHONE_CHANGE',
+        'SENSITIVE_TRANSACTION',
+        'KYC_DECISION',
+        'TRANSFER_RECEIPT',
+        'WITHDRAWAL_RECEIPT',
+        'BENEFICIARY_APPROVED',
+        'AID_ALLOCATION_ADDED',
+        'AID_ENTITLEMENT_NOTICE',
+        'TRANSFER_SENT',
+        'TRANSFER_RECEIVED',
+        'PROFILE_UPDATED',
+        'TRANSACTION_CANCELLED',
+        'REQUEST_STATUS_CHANGED',
+        'ADMIN_CUSTOM_NOTICE'
+      ];
+    }
+
+    function isValidSmsTemplateOperation(op) {
+      return op in [
+        'BENEFICIARY_APPROVED',
+        'AID_ALLOCATION_ADDED',
+        'AID_ENTITLEMENT_NOTICE',
+        'TRANSFER_SENT',
+        'TRANSFER_RECEIVED',
+        'PROFILE_UPDATED',
+        'TRANSACTION_CANCELLED',
+        'REQUEST_STATUS_CHANGED',
+        'ADMIN_CUSTOM_NOTICE'
+      ];
+    }
+
+    function isValidSmsOutbox(d) {
+      return d.keys().hasAll(['msgId', 'uid', 'purpose', 'maskedRecipient', 'messagePreview', 'status', 'attempts', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['msgId', 'uid', 'purpose', 'maskedRecipient', 'messagePreview', 'status', 'attempts', 'relatedTxId', 'relatedTxRef', 'recipientRole', 'templateId', 'templateName', 'templateOperation', 'createdByUid', 'balanceBeforeMinor', 'balanceAfterMinor', 'currency', 'providerMessageId', 'deliveryStatus', 'errorMessage', 'senderName', 'createdAt', 'updatedAt'])
+        && isValidId(d.msgId)
+        && isValidId(d.uid)
+        && isValidSmsPurpose(d.purpose)
+        && d.maskedRecipient is string && d.maskedRecipient.size() >= 4 && d.maskedRecipient.size() <= 32
+        && d.messagePreview is string && d.messagePreview.size() >= 4 && d.messagePreview.size() <= 480
+        && d.status in ['QUEUED', 'SENDING', 'SENT', 'FAILED', 'RETRYING']
+        && d.attempts is int && d.attempts >= 0 && d.attempts <= 20
+        && (!('relatedTxId' in d) || (d.relatedTxId is string && d.relatedTxId.size() <= 128))
+        && (!('relatedTxRef' in d) || (d.relatedTxRef is string && d.relatedTxRef.size() <= 50))
+        && (!('recipientRole' in d) || d.recipientRole in ['SENDER', 'BENEFICIARY', 'USER', 'ADMIN'])
+        && (!('templateId' in d) || (d.templateId is string && d.templateId.size() <= 128))
+        && (!('templateName' in d) || (d.templateName is string && d.templateName.size() <= 140))
+        && (!('templateOperation' in d) || (d.templateOperation is string && d.templateOperation.size() <= 60))
+        && (!('createdByUid' in d) || (d.createdByUid is string && d.createdByUid.size() <= 128))
+        && (!('balanceBeforeMinor' in d) || (d.balanceBeforeMinor is int && d.balanceBeforeMinor >= 0))
+        && (!('balanceAfterMinor' in d) || (d.balanceAfterMinor is int && d.balanceAfterMinor >= 0))
+        && (!('currency' in d) || isCurrency(d.currency))
+        && (!('providerMessageId' in d) || (d.providerMessageId is string && d.providerMessageId.size() <= 40))
+        && (!('deliveryStatus' in d) || (d.deliveryStatus is string && d.deliveryStatus.size() <= 60))
+        && (!('errorMessage' in d) || (d.errorMessage is string && d.errorMessage.size() <= 240))
+        && (!('senderName' in d) || (d.senderName is string && d.senderName.size() <= 32))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSmsTemplate(d) {
+      return d.keys().hasAll(['templateId', 'operationType', 'name', 'body', 'variablesUsed', 'enabled', 'isDefault', 'isSystem', 'usageCount', 'version', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['templateId', 'operationType', 'name', 'description', 'body', 'variablesUsed', 'enabled', 'isDefault', 'isSystem', 'usageCount', 'version', 'createdByUid', 'createdByName', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'])
+        && isValidId(d.templateId)
+        && isValidSmsTemplateOperation(d.operationType)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 140
+        && (!('description' in d) || (d.description is string && d.description.size() <= 240))
+        && d.body is string && d.body.size() >= 4 && d.body.size() <= 480
+        && d.variablesUsed is list && d.variablesUsed.size() <= 15 && (d.variablesUsed.size() == 0 || d.variablesUsed[0] is string)
+        && d.enabled is bool
+        && d.isDefault is bool
+        && d.isSystem is bool
+        && d.usageCount is int && d.usageCount >= 0
+        && d.version is int && d.version >= 1
+        && isValidId(d.createdByUid)
+        && (!('createdByName' in d) || (d.createdByName is string && d.createdByName.size() <= 140))
+        && isValidId(d.updatedByUid)
+        && (!('updatedByName' in d) || (d.updatedByName is string && d.updatedByName.size() <= 140))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSmsTemplateAuditLog(d) {
+      return d.keys().hasAll(['logId', 'templateId', 'templateName', 'operationType', 'action', 'actorUid', 'actorEmail', 'createdAt'])
+        && d.keys().hasOnly(['logId', 'templateId', 'templateName', 'operationType', 'action', 'actorUid', 'actorName', 'actorEmail', 'previousBody', 'newBody', 'createdAt'])
+        && isValidId(d.logId)
+        && d.templateId is string && d.templateId.size() >= 2 && d.templateId.size() <= 128
+        && d.templateName is string && d.templateName.size() >= 2 && d.templateName.size() <= 140
+        && d.operationType is string && d.operationType.size() >= 2 && d.operationType.size() <= 60
+        && d.action in ['CREATE', 'UPDATE', 'ENABLE', 'DISABLE', 'SET_DEFAULT', 'DELETE']
+        && isValidId(d.actorUid)
+        && (!('actorName' in d) || (d.actorName is string && d.actorName.size() <= 140))
+        && d.actorEmail is string && d.actorEmail.size() >= 3 && d.actorEmail.size() <= 200
+        && (!('previousBody' in d) || (d.previousBody is string && d.previousBody.size() <= 480))
+        && (!('newBody' in d) || (d.newBody is string && d.newBody.size() <= 480))
+        && d.createdAt is timestamp;
+    }
+
+    function isValidRecoveryRequest(d) {
+      return d.keys().hasAll(['reqId', 'targetUid', 'officerUid', 'officerEmail', 'recoveryType', 'reason', 'status', 'createdAt'])
+        && d.keys().hasOnly(['reqId', 'targetUid', 'officerUid', 'officerEmail', 'recoveryType', 'reason', 'status', 'createdAt'])
+        && isValidId(d.reqId)
+        && isValidId(d.targetUid)
+        && isValidId(d.officerUid)
+        && d.officerEmail is string && d.officerEmail.size() >= 3 && d.officerEmail.size() <= 200
+        && d.recoveryType in ['USERNAME_SMS', 'PASSWORD_RESET_OTP', 'RESEND_ACTIVATION']
+        && d.reason is string && d.reason.size() >= 3 && d.reason.size() <= 300
+        && d.status in ['DISPATCHED', 'COMPLETED', 'EXPIRED']
+        && d.createdAt is timestamp;
+    }
+
+    function isValidPaymentRequest(d) {
+      return d.keys().hasAll(['reqId', 'referenceCode', 'requesterUid', 'requesterName', 'requesterAccountNumber', 'currency', 'amountMinor', 'title', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['reqId', 'referenceCode', 'requesterUid', 'requesterName', 'requesterAccountNumber', 'payerUid', 'payerAccountNumber', 'currency', 'amountMinor', 'title', 'note', 'status', 'settledTxRef', 'createdAt', 'updatedAt'])
+        && isValidId(d.reqId)
+        && d.referenceCode is string && d.referenceCode.size() >= 6 && d.referenceCode.size() <= 40
+        && isValidId(d.requesterUid)
+        && d.requesterName is string && d.requesterName.size() >= 2 && d.requesterName.size() <= 140
+        && d.requesterAccountNumber is string && d.requesterAccountNumber.size() >= 6 && d.requesterAccountNumber.size() <= 32
+        && (!('payerUid' in d) || (d.payerUid is string && d.payerUid.size() <= 128))
+        && (!('payerAccountNumber' in d) || (d.payerAccountNumber is string && d.payerAccountNumber.size() <= 32))
+        && isCurrency(d.currency)
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.title is string && d.title.size() >= 2 && d.title.size() <= 140
+        && (!('note' in d) || (d.note is string && d.note.size() <= 240))
+        && d.status in ['PENDING', 'PAID', 'DECLINED', 'CANCELLED']
+        && (!('settledTxRef' in d) || (d.settledTxRef is string && d.settledTxRef.size() <= 50))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isSupportedExternalRail(railId) {
+      return railId in ['rail_palpay', 'rail_jawwalpay'];
+    }
+
+    function isValidExternalWalletRail(d) {
+      return d.keys().hasAll(['railId', 'walletName', 'walletCode', 'apiEndpoint', 'authMode', 'supportedCurrencies', 'feeMinor', 'enabled', 'connectionStatus', 'hasCredentials', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['railId', 'walletName', 'walletCode', 'apiEndpoint', 'verifyEndpoint', 'authMode', 'headerName', 'supportedCurrencies', 'feeMinor', 'enabled', 'connectionStatus', 'hasCredentials', 'lastHttpStatus', 'lastLatencyMs', 'lastError', 'lastCheckedAt', 'createdAt', 'updatedAt'])
+        && isSupportedExternalRail(d.railId)
+        && d.walletName is string && d.walletName.size() >= 2 && d.walletName.size() <= 100
+        && d.walletCode is string && d.walletCode.size() >= 2 && d.walletCode.size() <= 32
+        && d.apiEndpoint is string && d.apiEndpoint.size() <= 300
+        && (!('verifyEndpoint' in d) || (d.verifyEndpoint is string && d.verifyEndpoint.size() <= 300))
+        && d.authMode in ['BEARER', 'API_KEY_HEADER', 'HMAC_SHA256', 'PALPAY_V1', 'JAWWALPAY_MPAY']
+        && (!('headerName' in d) || (d.headerName is string && d.headerName.size() <= 60))
+        && d.supportedCurrencies is list && d.supportedCurrencies.size() >= 1 && d.supportedCurrencies.size() <= 3 && d.supportedCurrencies.hasOnly(['ILS', 'USD', 'JOD'])
+        && d.feeMinor is int && d.feeMinor >= 0
+        && d.enabled is bool
+        && d.connectionStatus in ['CONNECTED', 'ERROR', 'UNCONFIGURED']
+        && d.hasCredentials is bool
+        && (!('lastHttpStatus' in d) || (d.lastHttpStatus is int && d.lastHttpStatus >= 0 && d.lastHttpStatus <= 999))
+        && (!('lastLatencyMs' in d) || (d.lastLatencyMs is int && d.lastLatencyMs >= 0))
+        && (!('lastError' in d) || (d.lastError is string && d.lastError.size() <= 300))
+        && (!('lastCheckedAt' in d) || (d.lastCheckedAt is string && d.lastCheckedAt.size() <= 50))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidExternalWalletTransfer(d) {
+      return d.keys().hasAll(['transferId', 'referenceNumber', 'uid', 'senderName', 'senderAccountNumber', 'railId', 'walletName', 'recipientIdentifier', 'currency', 'amountMinor', 'feeMinor', 'totalDebitMinor', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['transferId', 'referenceNumber', 'uid', 'senderName', 'senderAccountNumber', 'railId', 'walletName', 'recipientIdentifier', 'recipientLabel', 'currency', 'amountMinor', 'feeMinor', 'totalDebitMinor', 'status', 'note', 'externalTxId', 'httpStatus', 'latencyMs', 'apiError', 'createdAt', 'updatedAt'])
+        && isValidId(d.transferId)
+        && d.referenceNumber is string && d.referenceNumber.size() >= 6 && d.referenceNumber.size() <= 40
+        && isValidId(d.uid)
+        && d.senderName is string && d.senderName.size() >= 2 && d.senderName.size() <= 140
+        && d.senderAccountNumber is string && d.senderAccountNumber.size() >= 6 && d.senderAccountNumber.size() <= 32
+        && isSupportedExternalRail(d.railId)
+        && d.walletName is string && d.walletName.size() >= 2 && d.walletName.size() <= 100
+        && d.recipientIdentifier is string && d.recipientIdentifier.size() >= 3 && d.recipientIdentifier.size() <= 140
+        && (!('recipientLabel' in d) || (d.recipientLabel is string && d.recipientLabel.size() <= 140))
+        && isCurrency(d.currency)
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.feeMinor is int && d.feeMinor >= 0
+        && d.totalDebitMinor is int && d.totalDebitMinor == d.amountMinor + d.feeMinor
+        && d.status in ['DISPATCHING', 'SETTLED', 'FAILED']
+        && (!('note' in d) || (d.note is string && d.note.size() <= 240))
+        && (!('externalTxId' in d) || (d.externalTxId is string && d.externalTxId.size() <= 128))
+        && (!('httpStatus' in d) || (d.httpStatus is int && d.httpStatus >= 0 && d.httpStatus <= 999))
+        && (!('latencyMs' in d) || (d.latencyMs is int && d.latencyMs >= 0))
+        && (!('apiError' in d) || (d.apiError is string && d.apiError.size() <= 300))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSavedReceipt(d) {
+      return d.keys().hasAll(['receiptId', 'receiptNumber', 'txId', 'referenceNumber', 'uid', 'txType', 'channelLabel', 'beneficiaryName', 'maskedBeneficiaryAccount', 'currency', 'amountMinor', 'feeMinor', 'totalDebitMinor', 'executedAtIso', 'statusLabel', 'txStatus', 'savedAt'])
+        && d.keys().hasOnly(['receiptId', 'receiptNumber', 'txId', 'referenceNumber', 'externalTxId', 'uid', 'txType', 'channelLabel', 'beneficiaryName', 'maskedBeneficiaryAccount', 'currency', 'amountMinor', 'feeMinor', 'totalDebitMinor', 'sourceCurrency', 'executedAtIso', 'statusLabel', 'txStatus', 'note', 'savedAt'])
+        && isValidId(d.receiptId)
+        && d.receiptNumber is string && d.receiptNumber.size() >= 6 && d.receiptNumber.size() <= 50
+        && isValidId(d.txId)
+        && d.receiptId == d.txId
+        && d.referenceNumber is string && d.referenceNumber.size() >= 6 && d.referenceNumber.size() <= 40
+        && (!('externalTxId' in d) || (d.externalTxId is string && d.externalTxId.size() <= 128))
+        && isValidId(d.uid)
+        && d.txType in ['P2P_TRANSFER', 'AID_TRANSFER', 'MERCHANT_PAYMENT', 'BILL_PAYMENT', 'FX_EXCHANGE', 'EXTERNAL_API_TRANSFER']
+        && d.channelLabel is string && d.channelLabel.size() >= 2 && d.channelLabel.size() <= 100
+        && d.beneficiaryName is string && d.beneficiaryName.size() >= 2 && d.beneficiaryName.size() <= 150
+        && d.maskedBeneficiaryAccount is string && d.maskedBeneficiaryAccount.size() >= 3 && d.maskedBeneficiaryAccount.size() <= 80
+        && isCurrency(d.currency)
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.feeMinor is int && d.feeMinor >= 0
+        && d.totalDebitMinor is int && d.totalDebitMinor > 0
+        && (!('sourceCurrency' in d) || (d.sourceCurrency is string && d.sourceCurrency.size() <= 10))
+        && d.executedAtIso is string && d.executedAtIso.size() >= 10 && d.executedAtIso.size() <= 40
+        && d.statusLabel is string && d.statusLabel.size() >= 2 && d.statusLabel.size() <= 60
+        && d.txStatus in ['POSTED', 'SETTLED']
+        && (!('note' in d) || (d.note is string && d.note.size() <= 240))
+        && d.savedAt is timestamp;
+    }
+
+    function isValidSecurityEvent(d) {
+      return d.keys().hasAll(['eventId', 'uid', 'category', 'severity', 'title', 'resolved', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['eventId', 'uid', 'actorEmail', 'category', 'severity', 'title', 'detail', 'ipMasked', 'resolved', 'createdAt', 'updatedAt'])
+        && isValidId(d.eventId)
+        && isValidId(d.uid)
+        && (!('actorEmail' in d) || (d.actorEmail is string && d.actorEmail.size() <= 200))
+        && d.category in ['AUTH_FAILED', 'BRUTE_FORCE', 'SUSPICIOUS_LOGIN', 'CONFIG_CHANGE', 'VAULT_ACCESS', 'RATE_LIMIT', 'MFA_VERIFIED', 'SESSION_REVOKED', 'BACKUP_ALERT', 'WEBHOOK_FAILURE']
+        && d.severity in ['INFO', 'WARNING', 'CRITICAL']
+        && d.title is string && d.title.size() >= 2 && d.title.size() <= 160
+        && (!('detail' in d) || (d.detail is string && d.detail.size() <= 500))
+        && (!('ipMasked' in d) || (d.ipMasked is string && d.ipMasked.size() <= 64))
+        && d.resolved is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidUserSession(d) {
+      return d.keys().hasAll(['sessionId', 'uid', 'deviceLabel', 'sessionVersion', 'status', 'lastActiveAtIso', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['sessionId', 'uid', 'email', 'deviceLabel', 'browserFamily', 'osFamily', 'ipMasked', 'sessionVersion', 'status', 'lastActiveAtIso', 'createdAt', 'updatedAt'])
+        && isValidId(d.sessionId)
+        && isValidId(d.uid)
+        && (!('email' in d) || (d.email is string && d.email.size() <= 200))
+        && d.deviceLabel is string && d.deviceLabel.size() >= 2 && d.deviceLabel.size() <= 120
+        && (!('browserFamily' in d) || (d.browserFamily is string && d.browserFamily.size() <= 60))
+        && (!('osFamily' in d) || (d.osFamily is string && d.osFamily.size() <= 60))
+        && (!('ipMasked' in d) || (d.ipMasked is string && d.ipMasked.size() <= 64))
+        && d.sessionVersion is int && d.sessionVersion >= 1 && d.sessionVersion <= 1000000
+        && d.status in ['ACTIVE', 'REVOKED', 'EXPIRED']
+        && d.lastActiveAtIso is string && d.lastActiveAtIso.size() >= 10 && d.lastActiveAtIso.size() <= 40
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidApprovalRequest(d) {
+      return d.keys().hasAll(['approvalId', 'actionType', 'targetType', 'targetId', 'title', 'reason', 'requestedByUid', 'requestedByEmail', 'requestedByRole', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['approvalId', 'actionType', 'targetType', 'targetId', 'title', 'reason', 'amountMinor', 'currency', 'payloadJson', 'requestedByUid', 'requestedByEmail', 'requestedByRole', 'approvedByUid', 'approvedByEmail', 'decisionNote', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.approvalId)
+        && d.actionType in ['REVERSAL', 'LIMIT_OVERRIDE', 'RAIL_ACTIVATION', 'LARGE_DISBURSEMENT', 'ACCOUNT_UNFREEZE', 'SYSTEM_SWITCH']
+        && d.targetType is string && d.targetType.size() >= 2 && d.targetType.size() <= 40
+        && d.targetId is string && d.targetId.size() >= 1 && d.targetId.size() <= 128
+        && d.title is string && d.title.size() >= 2 && d.title.size() <= 160
+        && d.reason is string && d.reason.size() >= 3 && d.reason.size() <= 300
+        && (!('amountMinor' in d) || (d.amountMinor is int && d.amountMinor >= 0))
+        && (!('currency' in d) || isCurrency(d.currency))
+        && (!('payloadJson' in d) || (d.payloadJson is string && d.payloadJson.size() <= 1000))
+        && isValidId(d.requestedByUid)
+        && d.requestedByEmail is string && d.requestedByEmail.size() >= 3 && d.requestedByEmail.size() <= 200
+        && d.requestedByRole is string && d.requestedByRole.size() >= 2 && d.requestedByRole.size() <= 40
+        && (!('approvedByUid' in d) || (d.approvedByUid is string && d.approvedByUid.size() <= 128))
+        && (!('approvedByEmail' in d) || (d.approvedByEmail is string && d.approvedByEmail.size() <= 200))
+        && (!('decisionNote' in d) || (d.decisionNote is string && d.decisionNote.size() <= 300))
+        && d.status in ['PENDING', 'APPROVED', 'REJECTED', 'EXECUTED', 'CANCELLED']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidWebhookEndpoint(d) {
+      return d.keys().hasAll(['webhookId', 'name', 'targetUrl', 'events', 'enabled', 'hasSecret', 'successCount', 'failureCount', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['webhookId', 'name', 'providerId', 'targetUrl', 'events', 'enabled', 'hasSecret', 'lastStatus', 'lastLatencyMs', 'lastError', 'lastTriggeredAtIso', 'successCount', 'failureCount', 'createdAt', 'updatedAt'])
+        && isValidId(d.webhookId)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
+        && (!('providerId' in d) || (d.providerId is string && d.providerId.size() <= 128))
+        && d.targetUrl is string && d.targetUrl.size() >= 8 && d.targetUrl.size() <= 300
+        && d.events is list && d.events.size() <= 15 && (d.events.size() == 0 || d.events[0] is string)
+        && d.enabled is bool
+        && d.hasSecret is bool
+        && (!('lastStatus' in d) || (d.lastStatus is int && d.lastStatus >= 0 && d.lastStatus <= 999))
+        && (!('lastLatencyMs' in d) || (d.lastLatencyMs is int && d.lastLatencyMs >= 0))
+        && (!('lastError' in d) || (d.lastError is string && d.lastError.size() <= 300))
+        && (!('lastTriggeredAtIso' in d) || (d.lastTriggeredAtIso is string && d.lastTriggeredAtIso.size() <= 40))
+        && d.successCount is int && d.successCount >= 0
+        && d.failureCount is int && d.failureCount >= 0
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidExternalAdapter(d) {
+      return d.keys().hasAll(['adapterId', 'providerName', 'providerCode', 'category', 'environment', 'baseUrl', 'authType', 'hasCredentials', 'hasCertificate', 'connectionStatus', 'enabled', 'wizardStepCompleted', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['adapterId', 'providerName', 'providerCode', 'category', 'environment', 'baseUrl', 'verifyPath', 'inquiryPath', 'authType', 'merchantId', 'hasCredentials', 'hasCertificate', 'certExpiryIso', 'connectionStatus', 'lastLatencyMs', 'lastHttpStatus', 'lastTestIso', 'lastError', 'enabled', 'wizardStepCompleted', 'createdAt', 'updatedAt'])
+        && isValidId(d.adapterId)
+        && d.providerName is string && d.providerName.size() >= 2 && d.providerName.size() <= 120
+        && d.providerCode is string && d.providerCode.size() >= 2 && d.providerCode.size() <= 32
+        && d.category in ['WALLET', 'PAYMENT_GATEWAY', 'BANK', 'SMS', 'BILLING', 'IDENTITY']
+        && d.environment in ['SANDBOX', 'PRODUCTION']
+        && d.baseUrl is string && d.baseUrl.size() <= 300
+        && (!('verifyPath' in d) || (d.verifyPath is string && d.verifyPath.size() <= 160))
+        && (!('inquiryPath' in d) || (d.inquiryPath is string && d.inquiryPath.size() <= 160))
+        && d.authType in ['BEARER', 'API_KEY_HEADER', 'HMAC_SHA256', 'MUTUAL_TLS', 'PALPAY_V1', 'JAWWALPAY_MPAY']
+        && (!('merchantId' in d) || (d.merchantId is string && d.merchantId.size() <= 80))
+        && d.hasCredentials is bool
+        && d.hasCertificate is bool
+        && (!('certExpiryIso' in d) || (d.certExpiryIso is string && d.certExpiryIso.size() <= 40))
+        && d.connectionStatus in ['CONNECTED', 'ERROR', 'UNCONFIGURED', 'TESTING']
+        && (!('lastLatencyMs' in d) || (d.lastLatencyMs is int && d.lastLatencyMs >= 0))
+        && (!('lastHttpStatus' in d) || (d.lastHttpStatus is int && d.lastHttpStatus >= 0 && d.lastHttpStatus <= 999))
+        && (!('lastTestIso' in d) || (d.lastTestIso is string && d.lastTestIso.size() <= 40))
+        && (!('lastError' in d) || (d.lastError is string && d.lastError.size() <= 300))
+        && d.enabled is bool
+        && d.wizardStepCompleted is int && d.wizardStepCompleted >= 0 && d.wizardStepCompleted <= 12
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidBackupSnapshot(d) {
+      return d.keys().hasAll(['backupId', 'label', 'triggerType', 'encryptionAlg', 'checksumSha256', 'recordCount', 'sizeBytes', 'verified', 'retentionDays', 'actorEmail', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['backupId', 'label', 'triggerType', 'encryptionAlg', 'checksumSha256', 'recordCount', 'sizeBytes', 'verified', 'lastVerifiedIso', 'retentionDays', 'actorEmail', 'status', 'errorMessage', 'createdAt', 'updatedAt'])
+        && isValidId(d.backupId)
+        && d.label is string && d.label.size() >= 2 && d.label.size() <= 140
+        && d.triggerType in ['MANUAL', 'SCHEDULED', 'PRE_UPGRADE']
+        && d.encryptionAlg == 'AES-256-GCM'
+        && d.checksumSha256 is string && d.checksumSha256.size() >= 16 && d.checksumSha256.size() <= 128
+        && d.recordCount is int && d.recordCount >= 0
+        && d.sizeBytes is int && d.sizeBytes >= 0
+        && d.verified is bool
+        && (!('lastVerifiedIso' in d) || (d.lastVerifiedIso is string && d.lastVerifiedIso.size() <= 40))
+        && d.retentionDays is int && d.retentionDays >= 1 && d.retentionDays <= 3650
+        && d.actorEmail is string && d.actorEmail.size() >= 3 && d.actorEmail.size() <= 200
+        && d.status in ['COMPLETED', 'VERIFIED', 'FAILED']
+        && (!('errorMessage' in d) || (d.errorMessage is string && d.errorMessage.size() <= 300))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidInAppNotification(d) {
+      return d.keys().hasAll(['notifId', 'uid', 'category', 'severity', 'title', 'body', 'read', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['notifId', 'uid', 'category', 'severity', 'title', 'body', 'relatedRef', 'read', 'createdAt', 'updatedAt'])
+        && isValidId(d.notifId)
+        && isValidId(d.uid)
+        && d.category in ['TRANSFER', 'SECURITY', 'ACCOUNT', 'SYSTEM', 'BACKUP', 'INTEGRATION']
+        && d.severity in ['INFO', 'SUCCESS', 'WARNING', 'CRITICAL']
+        && d.title is string && d.title.size() >= 2 && d.title.size() <= 160
+        && d.body is string && d.body.size() >= 2 && d.body.size() <= 480
+        && (!('relatedRef' in d) || (d.relatedRef is string && d.relatedRef.size() <= 80))
+        && d.read is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPalPayEnv(env) {
+      return env in ['SANDBOX', 'PRODUCTION'];
+    }
+
+    function isValidPalPaySource(src) {
+      return src in ['SANDBOX_SIMULATION', 'SANDBOX_API', 'PRODUCTION_API'];
+    }
+
+    function isValidPalPayTxStatus(st) {
+      return st in ['Pending', 'Processing', 'Successful', 'Failed', 'Reversed', 'Unknown'];
+    }
+
+    function isValidPalPayIntegration(d) {
+      return d.keys().hasAll(['integrationId', 'environment', 'enabled', 'baseUrl', 'apiVersion', 'authMode', 'timeoutMs', 'hasCredentials', 'connectionStatus', 'successCount', 'failureCount', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['integrationId', 'environment', 'enabled', 'baseUrl', 'apiVersion', 'authMode', 'sourceHeader', 'hisabiVer', 'timeoutMs', 'simulationMode', 'maxRetries', 'strictTls', 'hasCredentials', 'connectionStatus', 'lastTestIso', 'lastSyncIso', 'lastLatencyMs', 'lastHttpStatus', 'lastError', 'successCount', 'failureCount', 'createdAt', 'updatedAt'])
+        && isValidId(d.integrationId)
+        && isValidPalPayEnv(d.environment)
+        && d.enabled is bool
+        && d.baseUrl is string && d.baseUrl.size() >= 8 && d.baseUrl.size() <= 300
+        && d.apiVersion is string && d.apiVersion.size() >= 1 && d.apiVersion.size() <= 30
+        && d.authMode is string && d.authMode.size() >= 2 && d.authMode.size() <= 40
+        && (!('sourceHeader' in d) || (d.sourceHeader is string && d.sourceHeader.size() <= 40))
+        && (!('hisabiVer' in d) || (d.hisabiVer is string && d.hisabiVer.size() <= 40))
+        && d.timeoutMs is int && d.timeoutMs >= 1000 && d.timeoutMs <= 120000
+        && (!('simulationMode' in d) || d.simulationMode is bool)
+        && (!('maxRetries' in d) || (d.maxRetries is int && d.maxRetries >= 0 && d.maxRetries <= 5))
+        && (!('strictTls' in d) || d.strictTls is bool)
+        && d.hasCredentials is bool
+        && d.connectionStatus in ['CONNECTED', 'ERROR', 'UNCONFIGURED', 'TESTING']
+        && (!('lastTestIso' in d) || (d.lastTestIso is string && d.lastTestIso.size() <= 50))
+        && (!('lastSyncIso' in d) || (d.lastSyncIso is string && d.lastSyncIso.size() <= 50))
+        && (!('lastLatencyMs' in d) || (d.lastLatencyMs is int && d.lastLatencyMs >= 0))
+        && (!('lastHttpStatus' in d) || (d.lastHttpStatus is int && d.lastHttpStatus >= 0 && d.lastHttpStatus <= 999))
+        && (!('lastError' in d) || (d.lastError is string && d.lastError.size() <= 300))
+        && d.successCount is int && d.successCount >= 0
+        && d.failureCount is int && d.failureCount >= 0
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPalPayAccount(d) {
+      return d.keys().hasAll(['accountId', 'palpayAccountNo', 'accountTitle', 'currency', 'environment', 'accountType', 'status', 'lastSyncedIso', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['accountId', 'palpayAccountNo', 'accountTitle', 'currency', 'environment', 'accountType', 'status', 'linkedWalletUid', 'lastSyncedIso', 'createdAt', 'updatedAt'])
+        && isValidId(d.accountId)
+        && d.palpayAccountNo is string && d.palpayAccountNo.size() >= 3 && d.palpayAccountNo.size() <= 64
+        && d.accountTitle is string && d.accountTitle.size() >= 2 && d.accountTitle.size() <= 140
+        && isCurrency(d.currency)
+        && isValidPalPayEnv(d.environment)
+        && d.accountType is string && d.accountType.size() >= 2 && d.accountType.size() <= 60
+        && d.status in ['ACTIVE', 'INACTIVE', 'SUSPENDED']
+        && (!('linkedWalletUid' in d) || (d.linkedWalletUid is string && d.linkedWalletUid.size() <= 128))
+        && d.lastSyncedIso is string && d.lastSyncedIso.size() >= 10 && d.lastSyncedIso.size() <= 50
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPalPayBeneficiary(d) {
+      return d.keys().hasAll(['beneficiaryId', 'ownerUid', 'transferType', 'identifier', 'verifiedName', 'environment', 'verified', 'source', 'lastVerifiedIso', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['beneficiaryId', 'ownerUid', 'transferType', 'identifier', 'verifiedName', 'nameAvailable', 'bankNumber', 'destinationCode', 'destinationLabel', 'environment', 'verified', 'source', 'lastVerifiedIso', 'createdAt', 'updatedAt'])
+        && isValidId(d.beneficiaryId)
+        && isValidId(d.ownerUid)
+        && d.transferType in ['PAY_TO_FRIEND', 'DIRECT_TRANSFER']
+        && d.identifier is string && d.identifier.size() >= 3 && d.identifier.size() <= 120
+        && d.verifiedName is string && d.verifiedName.size() <= 140
+        && (!('nameAvailable' in d) || d.nameAvailable is bool)
+        && (!('bankNumber' in d) || (d.bankNumber is string && d.bankNumber.size() <= 16))
+        && (!('destinationCode' in d) || (d.destinationCode is string && d.destinationCode.size() <= 64))
+        && (!('destinationLabel' in d) || (d.destinationLabel is string && d.destinationLabel.size() <= 140))
+        && isValidPalPayEnv(d.environment)
+        && d.verified is bool
+        && isValidPalPaySource(d.source)
+        && d.lastVerifiedIso is string && d.lastVerifiedIso.size() >= 10 && d.lastVerifiedIso.size() <= 50
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPalPayTransferRequest(d) {
+      return d.keys().hasAll(['requestId', 'ownerUid', 'environment', 'transferType', 'senderAccountNumber', 'beneficiaryIdentifier', 'beneficiaryName', 'amountMinor', 'feeMinor', 'totalAmountMinor', 'currency', 'operationRef', 'providerRequestToken', 'idempotencyKey', 'status', 'source', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['requestId', 'ownerUid', 'environment', 'transferType', 'senderAccountNumber', 'beneficiaryIdentifier', 'beneficiaryName', 'amountMinor', 'feeMinor', 'totalAmountMinor', 'currency', 'description', 'operationRef', 'providerRequestToken', 'idempotencyKey', 'status', 'source', 'expiresAtIso', 'createdAt', 'updatedAt'])
+        && isValidId(d.requestId)
+        && isValidId(d.ownerUid)
+        && isValidPalPayEnv(d.environment)
+        && d.transferType in ['PAY_TO_FRIEND', 'DIRECT_TRANSFER']
+        && d.senderAccountNumber is string && d.senderAccountNumber.size() >= 3 && d.senderAccountNumber.size() <= 64
+        && d.beneficiaryIdentifier is string && d.beneficiaryIdentifier.size() >= 3 && d.beneficiaryIdentifier.size() <= 120
+        && d.beneficiaryName is string && d.beneficiaryName.size() >= 2 && d.beneficiaryName.size() <= 140
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.feeMinor is int && d.feeMinor >= 0
+        && d.totalAmountMinor is int && d.totalAmountMinor == d.amountMinor + d.feeMinor
+        && isCurrency(d.currency)
+        && (!('description' in d) || (d.description is string && d.description.size() <= 240))
+        && d.operationRef is string && d.operationRef.size() >= 4 && d.operationRef.size() <= 64
+        && d.providerRequestToken is string && d.providerRequestToken.size() >= 4 && d.providerRequestToken.size() <= 128
+        && d.idempotencyKey is string && d.idempotencyKey.size() >= 6 && d.idempotencyKey.size() <= 128
+        && d.status in ['REQUESTED', 'AWAITING_CONFIRMATION', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'FAILED']
+        && isValidPalPaySource(d.source)
+        && (!('expiresAtIso' in d) || (d.expiresAtIso is string && d.expiresAtIso.size() <= 50))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPalPayTransaction(d) {
+      return d.keys().hasAll(['txId', 'requestId', 'ownerUid', 'palpayReference', 'senderAccount', 'beneficiaryAccount', 'beneficiaryName', 'transferType', 'amountMinor', 'feeMinor', 'totalAmountMinor', 'currency', 'idempotencyKey', 'environment', 'status', 'responseMessage', 'source', 'executedAtIso', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['txId', 'requestId', 'ownerUid', 'palpayReference', 'senderAccount', 'beneficiaryAccount', 'beneficiaryName', 'transferType', 'amountMinor', 'feeMinor', 'totalAmountMinor', 'currency', 'description', 'idempotencyKey', 'environment', 'status', 'responseMessage', 'source', 'httpStatus', 'latencyMs', 'executedAtIso', 'createdAt', 'updatedAt'])
+        && isValidId(d.txId)
+        && isValidId(d.requestId)
+        && isValidId(d.ownerUid)
+        && d.palpayReference is string && d.palpayReference.size() >= 3 && d.palpayReference.size() <= 128
+        && d.senderAccount is string && d.senderAccount.size() >= 3 && d.senderAccount.size() <= 64
+        && d.beneficiaryAccount is string && d.beneficiaryAccount.size() >= 3 && d.beneficiaryAccount.size() <= 120
+        && d.beneficiaryName is string && d.beneficiaryName.size() >= 2 && d.beneficiaryName.size() <= 140
+        && d.transferType in ['PAY_TO_FRIEND', 'DIRECT_TRANSFER']
+        && d.amountMinor is int && d.amountMinor > 0
+        && d.feeMinor is int && d.feeMinor >= 0
+        && d.totalAmountMinor is int && d.totalAmountMinor == d.amountMinor + d.feeMinor
+        && isCurrency(d.currency)
+        && (!('description' in d) || (d.description is string && d.description.size() <= 240))
+        && d.idempotencyKey is string && d.idempotencyKey.size() >= 6 && d.idempotencyKey.size() <= 128
+        && isValidPalPayEnv(d.environment)
+        && isValidPalPayTxStatus(d.status)
+        && d.responseMessage is string && d.responseMessage.size() >= 1 && d.responseMessage.size() <= 300
+        && isValidPalPaySource(d.source)
+        && (!('httpStatus' in d) || (d.httpStatus is int && d.httpStatus >= 0 && d.httpStatus <= 999))
+        && (!('latencyMs' in d) || (d.latencyMs is int && d.latencyMs >= 0))
+        && d.executedAtIso is string && d.executedAtIso.size() >= 10 && d.executedAtIso.size() <= 50
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPalPayApiLog(d) {
+      return d.keys().hasAll(['logId', 'actorUid', 'environment', 'endpointPath', 'httpMethod', 'operationName', 'requestSummary', 'responseSummary', 'httpStatus', 'latencyMs', 'outcome', 'source', 'createdAt'])
+        && d.keys().hasOnly(['logId', 'actorUid', 'environment', 'endpointPath', 'httpMethod', 'operationName', 'requestSummary', 'responseSummary', 'httpStatus', 'latencyMs', 'outcome', 'source', 'correlationRef', 'createdAt'])
+        && isValidId(d.logId)
+        && isValidId(d.actorUid)
+        && isValidPalPayEnv(d.environment)
+        && d.endpointPath is string && d.endpointPath.size() >= 2 && d.endpointPath.size() <= 160
+        && d.httpMethod in ['POST', 'GET']
+        && d.operationName is string && d.operationName.size() >= 2 && d.operationName.size() <= 80
+        && d.requestSummary is string && d.requestSummary.size() <= 600
+        && d.responseSummary is string && d.responseSummary.size() <= 600
+        && d.httpStatus is int && d.httpStatus >= 0 && d.httpStatus <= 999
+        && d.latencyMs is int && d.latencyMs >= 0
+        && d.outcome in ['SUCCESS', 'FAILED', 'ERROR']
+        && isValidPalPaySource(d.source)
+        && (!('correlationRef' in d) || (d.correlationRef is string && d.correlationRef.size() <= 80))
+        && d.createdAt is timestamp;
+    }
+
+    function isValidPalPayReconciliation(d) {
+      return d.keys().hasAll(['reconId', 'txId', 'palpayReference', 'environment', 'internalAmountMinor', 'providerAmountMinor', 'currency', 'internalStatus', 'providerStatus', 'matchStatus', 'checkedByUid', 'checkedAtIso', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['reconId', 'txId', 'palpayReference', 'environment', 'internalAmountMinor', 'providerAmountMinor', 'currency', 'internalStatus', 'providerStatus', 'matchStatus', 'discrepancyNote', 'checkedByUid', 'checkedAtIso', 'createdAt', 'updatedAt'])
+        && isValidId(d.reconId)
+        && isValidId(d.txId)
+        && d.palpayReference is string && d.palpayReference.size() >= 3 && d.palpayReference.size() <= 128
+        && isValidPalPayEnv(d.environment)
+        && d.internalAmountMinor is int && d.internalAmountMinor >= 0
+        && d.providerAmountMinor is int && d.providerAmountMinor >= 0
+        && isCurrency(d.currency)
+        && isValidPalPayTxStatus(d.internalStatus)
+        && d.providerStatus is string && d.providerStatus.size() >= 1 && d.providerStatus.size() <= 60
+        && d.matchStatus in ['MATCHED', 'MISMATCH', 'MISSING_ON_PROVIDER', 'PENDING_CHECK']
+        && (!('discrepancyNote' in d) || (d.discrepancyNote is string && d.discrepancyNote.size() <= 300))
+        && isValidId(d.checkedByUid)
+        && d.checkedAtIso is string && d.checkedAtIso.size() >= 10 && d.checkedAtIso.size() <= 50
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPalPayIntegrationSettings(d) {
+      return d.keys().hasAll(['settingId', 'activeEnvironment', 'sandboxSimulationEnabled', 'strictIdempotencyEnabled', 'requireConfirmationScreen', 'requireStatusCheckBeforeRetry', 'defaultCurrency', 'connectTimeoutMs', 'readTimeoutMs', 'maxRetries', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['settingId', 'activeEnvironment', 'sandboxSimulationEnabled', 'strictIdempotencyEnabled', 'requireConfirmationScreen', 'requireStatusCheckBeforeRetry', 'defaultCurrency', 'connectTimeoutMs', 'readTimeoutMs', 'maxRetries', 'strictTls', 'apiVersion', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(d.settingId)
+        && isValidPalPayEnv(d.activeEnvironment)
+        && d.sandboxSimulationEnabled is bool
+        && d.strictIdempotencyEnabled is bool
+        && d.requireConfirmationScreen is bool
+        && d.requireStatusCheckBeforeRetry is bool
+        && isCurrency(d.defaultCurrency)
+        && d.connectTimeoutMs is int && d.connectTimeoutMs >= 1000 && d.connectTimeoutMs <= 60000
+        && d.readTimeoutMs is int && d.readTimeoutMs >= 1000 && d.readTimeoutMs <= 120000
+        && d.maxRetries is int && d.maxRetries >= 0 && d.maxRetries <= 5
+        && (!('strictTls' in d) || d.strictTls is bool)
+        && (!('apiVersion' in d) || (d.apiVersion is string && d.apiVersion.size() >= 1 && d.apiVersion.size() <= 30))
+        && isValidId(d.updatedByUid)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Rules
+    // -------------------------------------------------------------------------
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isRootAdmin();
+      allow create: if isValidId(uid) && isRootAdmin() && isValidAdminUser(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isRootAdmin() && isValidAdminUser(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isRootAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(uid)
+        && isValidCustomerAccount(incoming())
+        && (isOwner(uid) || isAdmin())
+        && incoming().uid == uid
+        && (isAdmin() || incoming().kycStatus == 'PENDING')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isValidCustomerAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['pinHash', 'pinAttempts', 'smsSubscriptionConsent', 'balanceInSmsConsent', 'preferredCurrency', 'preferredLang', 'kycStatus', 'activeSessionVersion', 'updatedAt'])
+            && (
+              incoming().kycStatus == existing().kycStatus ||
+              (existing().kycStatus in ['PENDING', 'PHONE_VERIFIED', 'REJECTED'] && incoming().kycStatus in ['PHONE_VERIFIED', 'UNDER_REVIEW'])
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
+        allow list: if isRootAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+        allow create: if isValidId(uid) && isValidId(docId)
+          && isValidCustomerPrivateProfile(incoming())
+          && (isOwner(uid) || isAdmin())
+          && incoming().uid == uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(docId)
+          && isValidCustomerPrivateProfile(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isOwner(uid)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['phoneVerified', 'idFrontUploaded', 'idBackUploaded', 'selfieUploaded', 'address', 'district', 'city', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /kyc_media/{mediaId} {
+        allow get: if isValidId(uid) && isValidId(mediaId) && (isOwner(uid) || isAdmin());
+        allow list: if isRootAdmin();
+        allow create: if isValidId(uid) && isValidId(mediaId)
+          && isValidKycMediaBundle(incoming())
+          && (isOwner(uid) || isAdmin())
+          && incoming().uid == uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(mediaId)
+          && isValidKycMediaBundle(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isOwner(uid)
+              && exists(/databases/$(database)/documents/users/$(uid))
+              && get(/databases/$(database)/documents/users/$(uid)).data.kycStatus in ['PENDING', 'PHONE_VERIFIED', 'REJECTED', 'UNDER_REVIEW']
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /saved_receipts/{receiptId} {
+        allow get: if isValidId(uid) && isValidId(receiptId) && (isOwner(uid) || isAdmin());
+        allow list: if isSignedIn() && (isRootAdmin() || isOwner(uid));
+        allow create: if isValidId(uid) && isValidId(receiptId)
+          && isOwner(uid)
+          && isValidSavedReceipt(incoming())
+          && incoming().uid == uid
+          && incoming().txId == receiptId
+          && incoming().savedAt == request.time
+          && exists(/databases/$(database)/documents/ledger_transactions/$(receiptId))
+          && (
+            get(/databases/$(database)/documents/ledger_transactions/$(receiptId)).data.senderUid == uid ||
+            get(/databases/$(database)/documents/ledger_transactions/$(receiptId)).data.recipientUid == uid
+          )
+          && get(/databases/$(database)/documents/ledger_transactions/$(receiptId)).data.status in ['POSTED', 'SETTLED']
+          && get(/databases/$(database)/documents/ledger_transactions/$(receiptId)).data.referenceNumber == incoming().referenceNumber
+          && get(/databases/$(database)/documents/ledger_transactions/$(receiptId)).data.amountMinor == incoming().amountMinor
+          && get(/databases/$(database)/documents/ledger_transactions/$(receiptId)).data.feeMinor == incoming().feeMinor
+          && get(/databases/$(database)/documents/ledger_transactions/$(receiptId)).data.totalDebitMinor == incoming().totalDebitMinor;
+        allow update, delete: if false;
+      }
+    }
+
+    match /directory/{accountNumber} {
+      allow get: if isValidId(accountNumber) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || existing().kycStatus == 'VERIFIED');
+      allow create: if isValidId(accountNumber)
+        && isValidDirectoryEntry(incoming())
+        && (isOwner(incoming().uid) || isAdmin())
+        && (isAdmin() || incoming().kycStatus == 'PENDING')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(accountNumber)
+        && isValidDirectoryEntry(incoming())
+        && isAdmin()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /wallets/{walletId} {
+      allow get: if isValidId(walletId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(walletId)
+        && isValidWallet(incoming())
+        && (
+          isAdmin() ||
+          (
+            isOwner(incoming().uid)
+            && incoming().personalAvailableMinor == 0
+            && incoming().personalReservedMinor == 0
+            && incoming().personalPendingMinor == 0
+            && incoming().aidAvailableMinor == 0
+            && incoming().aidRestrictedMinor == 0
+            && incoming().aidReservedMinor == 0
+          )
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(walletId)
+        && isValidWallet(incoming())
+        && incoming().walletId == existing().walletId
+        && incoming().uid == existing().uid
+        && incoming().currency == existing().currency
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            // Citizen debit or cash withdrawal reservation (cannot mint funds; must link to atomic ledger_transactions)
+            isOwner(existing().uid)
+            && existing().status == 'ACTIVE'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['personalAvailableMinor', 'personalReservedMinor', 'aidAvailableMinor', 'aidReservedMinor', 'lastTxId', 'updatedAt'])
+            && incoming().personalAvailableMinor <= existing().personalAvailableMinor
+            && incoming().aidAvailableMinor <= existing().aidAvailableMinor
+            && 'lastTxId' in incoming()
+            && existsAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().lastTxId))
+          ) ||
+          (
+            // Citizen cancelling an uncollected cash withdrawal returns reserved amount back to available
+            isOwner(existing().uid)
+            && existing().status == 'ACTIVE'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['personalAvailableMinor', 'personalReservedMinor', 'lastTxId', 'updatedAt'])
+            && incoming().personalReservedMinor < existing().personalReservedMinor
+            && (incoming().personalAvailableMinor + incoming().personalReservedMinor) == (existing().personalAvailableMinor + existing().personalReservedMinor)
+            && 'lastTxId' in incoming()
+            && getAfter(/databases/$(database)/documents/cash_withdrawals/$(incoming().lastTxId)).data.status == 'CANCELLED'
+            && getAfter(/databases/$(database)/documents/cash_withdrawals/$(incoming().lastTxId)).data.uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/cash_withdrawals/$(incoming().lastTxId)).data.amountMinor == (existing().personalReservedMinor - incoming().personalReservedMinor)
+          ) ||
+          (
+            // Recipient atomic credit during P2P transfer backed by matching ledger_transactions doc
+            isSignedIn()
+            && existing().uid != request.auth.uid
+            && existing().status == 'ACTIVE'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['personalAvailableMinor', 'lastTxId', 'updatedAt'])
+            && incoming().personalAvailableMinor > existing().personalAvailableMinor
+            && 'lastTxId' in incoming()
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().lastTxId)).data.senderUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().lastTxId)).data.recipientUid == existing().uid
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().lastTxId)).data.amountMinor == (incoming().personalAvailableMinor - existing().personalAvailableMinor)
+          ) ||
+          (
+            // Self FX exchange credit into another currency wallet owned by same user
+            isOwner(existing().uid)
+            && existing().status == 'ACTIVE'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['personalAvailableMinor', 'lastTxId', 'updatedAt'])
+            && incoming().personalAvailableMinor > existing().personalAvailableMinor
+            && 'lastTxId' in incoming()
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().lastTxId)).data.type == 'FX_EXCHANGE'
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().lastTxId)).data.senderUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().lastTxId)).data.recipientUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().lastTxId)).data.status == 'POSTED'
+          ) ||
+          (
+            // Settling reserved balance after external wallet API accepts transfer
+            isOwner(existing().uid)
+            && existing().status == 'ACTIVE'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['personalReservedMinor', 'lastTxId', 'updatedAt'])
+            && incoming().personalReservedMinor < existing().personalReservedMinor
+            && 'lastTxId' in incoming()
+            && getAfter(/databases/$(database)/documents/external_transfers/$(incoming().lastTxId)).data.status == 'SETTLED'
+            && getAfter(/databases/$(database)/documents/external_transfers/$(incoming().lastTxId)).data.uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/external_transfers/$(incoming().lastTxId)).data.totalDebitMinor == (existing().personalReservedMinor - incoming().personalReservedMinor)
+          ) ||
+          (
+            // Auto-refunding reserved balance back to available if external wallet API rejects or times out
+            isOwner(existing().uid)
+            && existing().status == 'ACTIVE'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['personalAvailableMinor', 'personalReservedMinor', 'lastTxId', 'updatedAt'])
+            && incoming().personalReservedMinor < existing().personalReservedMinor
+            && (incoming().personalAvailableMinor + incoming().personalReservedMinor) == (existing().personalAvailableMinor + existing().personalReservedMinor)
+            && 'lastTxId' in incoming()
+            && getAfter(/databases/$(database)/documents/external_transfers/$(incoming().lastTxId)).data.status == 'FAILED'
+            && getAfter(/databases/$(database)/documents/external_transfers/$(incoming().lastTxId)).data.uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/external_transfers/$(incoming().lastTxId)).data.totalDebitMinor == (existing().personalReservedMinor - incoming().personalReservedMinor)
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /kyc_cases/{caseId} {
+      allow get: if isValidId(caseId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(caseId)
+        && isValidKycCase(incoming())
+        && (isOwner(incoming().uid) || isAdmin())
+        && (isAdmin() || incoming().status in ['PENDING', 'PHONE_VERIFIED', 'UNDER_REVIEW'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(caseId)
+        && isValidKycCase(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().uid)
+            && existing().status in ['PENDING', 'PHONE_VERIFIED', 'REJECTED', 'UNDER_REVIEW']
+            && incoming().status == 'UNDER_REVIEW'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hasMediaImages', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /ledger_transactions/{txId} {
+      allow get: if isValidId(txId) && (isOwner(existing().senderUid) || isOwner(existing().recipientUid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid);
+      allow create: if isValidId(txId)
+        && isValidLedgerTransaction(incoming())
+        && (isAdmin() || (isOwner(incoming().senderUid) && incoming().status in ['POSTED', 'RESERVED', 'PENDING']))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(txId)
+        && isValidLedgerTransaction(incoming())
+        && incoming().txId == existing().txId
+        && incoming().senderUid == existing().senderUid
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().amountMinor == existing().amountMinor
+        && incoming().feeMinor == existing().feeMinor
+        && incoming().totalDebitMinor == existing().totalDebitMinor
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reversalOfTxId', 'updatedAt'])
+          ) ||
+          (
+            isAdmin()
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['senderSmsMsgId', 'recipientSmsMsgId', 'senderSmsStatus', 'recipientSmsStatus', 'senderSmsError', 'recipientSmsError', 'updatedAt'])
+          ) ||
+          (
+            isOwner(existing().senderUid)
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['senderSmsMsgId', 'recipientSmsMsgId', 'senderSmsStatus', 'recipientSmsStatus', 'senderSmsError', 'recipientSmsError', 'updatedAt'])
+          ) ||
+          (
+            isOwner(existing().senderUid)
+            && existing().type == 'EXTERNAL_API_TRANSFER'
+            && existing().status == 'RESERVED'
+            && incoming().status in ['POSTED', 'CANCELLED']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])
+            && getAfter(/databases/$(database)/documents/external_transfers/$(txId)).data.status in ['SETTLED', 'FAILED']
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /ledger_entries/{entryId} {
+      allow get: if isValidId(entryId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(entryId)
+        && isValidLedgerEntry(incoming())
+        && isSignedIn()
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /cash_withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(withdrawalId)
+        && isValidCashWithdrawal(incoming())
+        && (isOwner(incoming().uid) || isAdmin())
+        && incoming().status in ['CREATED', 'PENDING', 'RESERVED']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(withdrawalId)
+        && isValidCashWithdrawal(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && !(existing().status in ['SETTLED', 'CANCELLED', 'REVERSED'])
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().uid)
+            && existing().status in ['CREATED', 'PENDING', 'RESERVED']
+            && incoming().status == 'CANCELLED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /aid_programs/{programId} {
+      allow get: if isValidId(programId) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || existing().status == 'ACTIVE');
+      allow create: if isValidId(programId)
+        && isAdmin()
+        && isValidAidProgram(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(programId)
+        && isAdmin()
+        && isValidAidProgram(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /aid_allocations/{allocationId} {
+      allow get: if isValidId(allocationId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(allocationId)
+        && isAdmin()
+        && isValidAidAllocation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(allocationId)
+        && isValidAidAllocation(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().uid)
+            && incoming().remainingMinor <= existing().remainingMinor
+            && incoming().diff(existing()).affectedKeys().hasOnly(['remainingMinor', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /merchants/{merchantId} {
+      allow get: if isValidId(merchantId) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || existing().status == 'APPROVED');
+      allow create: if isValidId(merchantId)
+        && isAdmin()
+        && isValidMerchant(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(merchantId)
+        && isValidMerchant(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isSignedIn()
+            && existing().status == 'APPROVED'
+            && incoming().settlementBalanceMinor > existing().settlementBalanceMinor
+            && incoming().diff(existing()).affectedKeys().hasOnly(['settlementBalanceMinor', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /cash_agents/{agentId} {
+      allow get: if isValidId(agentId) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || existing().status == 'ACTIVE');
+      allow create: if isValidId(agentId)
+        && isAdmin()
+        && isValidCashAgent(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(agentId)
+        && isAdmin()
+        && isValidCashAgent(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /system_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isRootAdmin();
+      allow create: if isValidId(configId)
+        && isAdmin()
+        && isValidSystemConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId)
+        && isAdmin()
+        && isValidSystemConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /integrations/{providerId} {
+      allow get: if isValidId(providerId) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || existing().enabled == true);
+      allow create: if isValidId(providerId)
+        && isAdmin()
+        && isValidIntegrationProvider(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(providerId)
+        && isAdmin()
+        && isValidIntegrationProvider(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /corporate_account/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if isRootAdmin();
+      allow create: if isValidId(docId)
+        && isAdmin()
+        && isValidCorporateAccount(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && isValidCorporateAccount(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isSignedIn()
+            && incoming().commissionRevenueIlsMinor >= existing().commissionRevenueIlsMinor
+            && incoming().subscriptionRevenueIlsMinor >= existing().subscriptionRevenueIlsMinor
+            && incoming().serviceRevenueIlsMinor >= existing().serviceRevenueIlsMinor
+            && incoming().diff(existing()).affectedKeys().hasOnly(['commissionRevenueIlsMinor', 'subscriptionRevenueIlsMinor', 'serviceRevenueIlsMinor', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && isOwner(incoming().uid)
+        && incoming().status == 'OPEN'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && isAdmin()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isRootAdmin();
+      allow create: if isValidId(logId)
+        && isValidAuditLog(incoming())
+        && (isAdmin() || isOwner(incoming().actorUid))
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /sms_outbox/{msgId} {
+      allow get: if isValidId(msgId) && (isOwner(existing().uid) || isAdmin() || ('createdByUid' in existing() && isOwner(existing().createdByUid)));
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid || ('createdByUid' in existing() && existing().createdByUid == request.auth.uid));
+      allow create: if isValidId(msgId)
+        && isValidSmsOutbox(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          isOwner(incoming().uid) ||
+          (
+            'createdByUid' in incoming()
+            && isOwner(incoming().createdByUid)
+            && 'relatedTxId' in incoming()
+            && incoming().purpose == 'TRANSFER_RECEIVED'
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().relatedTxId)).data.senderUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/ledger_transactions/$(incoming().relatedTxId)).data.recipientUid == incoming().uid
+          )
+        );
+      allow update: if isValidId(msgId)
+        && isValidSmsOutbox(incoming())
+        && incoming().msgId == existing().msgId
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            (isOwner(existing().uid) || ('createdByUid' in existing() && isOwner(existing().createdByUid)))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'attempts', 'providerMessageId', 'deliveryStatus', 'errorMessage', 'senderName', 'messagePreview', 'maskedRecipient', 'templateId', 'templateName', 'templateOperation', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /sms_templates/{templateId} {
+      allow get: if isValidId(templateId) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || existing().enabled == true || existing().updatedByUid == request.auth.uid);
+      allow create: if isValidId(templateId)
+        && isAdmin()
+        && isValidSmsTemplate(incoming())
+        && incoming().templateId == templateId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(templateId)
+        && isValidSmsTemplate(incoming())
+        && incoming().templateId == existing().templateId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().updatedByUid == request.auth.uid
+          ) ||
+          (
+            isSignedIn()
+            && incoming().usageCount == existing().usageCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['usageCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(templateId)
+        && isAdmin()
+        && existing().isSystem == false
+        && existing().isDefault == false
+        && existing().usageCount == 0;
+    }
+
+    match /sms_template_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isRootAdmin() || (isSignedIn() && existing().actorUid == request.auth.uid);
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidSmsTemplateAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /recovery_requests/{reqId} {
+      allow get: if isValidId(reqId) && isAdmin();
+      allow list: if isRootAdmin();
+      allow create: if isValidId(reqId)
+        && isAdmin()
+        && isValidRecoveryRequest(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /payment_requests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || existing().requesterUid == request.auth.uid || existing().payerUid == request.auth.uid);
+      allow create: if isValidId(reqId)
+        && isValidPaymentRequest(incoming())
+        && isOwner(incoming().requesterUid)
+        && incoming().status == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reqId)
+        && isValidPaymentRequest(incoming())
+        && incoming().reqId == existing().reqId
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'PENDING'
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().requesterUid)
+            && incoming().status == 'CANCELLED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            isSignedIn()
+            && existing().requesterUid != request.auth.uid
+            && (!('payerUid' in existing()) || existing().payerUid == '' || existing().payerUid == request.auth.uid)
+            && incoming().status in ['PAID', 'DECLINED']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payerUid', 'payerAccountNumber', 'settledTxRef', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /external_wallet_rails/{railId} {
+      allow get: if isSupportedExternalRail(railId) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || (isSupportedExternalRail(existing().railId) && existing().enabled == true));
+      allow create: if isSupportedExternalRail(railId)
+        && isAdmin()
+        && isValidExternalWalletRail(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSupportedExternalRail(railId)
+        && isAdmin()
+        && isValidExternalWalletRail(incoming())
+        && incoming().railId == existing().railId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /external_transfers/{transferId} {
+      allow get: if isValidId(transferId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(transferId)
+        && isValidExternalWalletTransfer(incoming())
+        && isOwner(incoming().uid)
+        && incoming().status == 'DISPATCHING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/ledger_transactions/$(transferId));
+      allow update: if isValidId(transferId)
+        && isValidExternalWalletTransfer(incoming())
+        && incoming().transferId == existing().transferId
+        && incoming().uid == existing().uid
+        && incoming().totalDebitMinor == existing().totalDebitMinor
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'DISPATCHING'
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().uid)
+            && incoming().status in ['SETTLED', 'FAILED']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'externalTxId', 'httpStatus', 'latencyMs', 'apiError', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /security_events/{eventId} {
+      allow get: if isValidId(eventId) && (isAdmin() || isOwner(existing().uid));
+      allow list: if isRootAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(eventId)
+        && isValidSecurityEvent(incoming())
+        && (isAdmin() || isOwner(incoming().uid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId)
+        && isAdmin()
+        && isValidSecurityEvent(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /user_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(sessionId)
+        && isValidUserSession(incoming())
+        && (isOwner(incoming().uid) || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId)
+        && isValidUserSession(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isOwner(existing().uid) || isAdmin());
+      allow delete: if false;
+    }
+
+    match /approval_requests/{approvalId} {
+      allow get: if isValidId(approvalId) && isAdmin();
+      allow list: if isRootAdmin() || (isSignedIn() && existing().requestedByUid == request.auth.uid);
+      allow create: if isValidId(approvalId)
+        && isAdmin()
+        && isValidApprovalRequest(incoming())
+        && incoming().requestedByUid == request.auth.uid
+        && incoming().status == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(approvalId)
+        && isAdmin()
+        && isValidApprovalRequest(incoming())
+        && incoming().requestedByUid == existing().requestedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status in ['PENDING', 'APPROVED']
+        && (
+          isRootAdmin() ||
+          (incoming().status == 'CANCELLED' && existing().requestedByUid == request.auth.uid) ||
+          (incoming().status in ['APPROVED', 'REJECTED', 'EXECUTED'] && existing().requestedByUid != request.auth.uid && incoming().approvedByUid == request.auth.uid)
+        );
+      allow delete: if false;
+    }
+
+    match /webhook_endpoints/{webhookId} {
+      allow get: if isValidId(webhookId) && isAdmin();
+      allow list: if isRootAdmin();
+      allow create: if isValidId(webhookId)
+        && isAdmin()
+        && isValidWebhookEndpoint(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(webhookId)
+        && isAdmin()
+        && isValidWebhookEndpoint(incoming())
+        && incoming().webhookId == existing().webhookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /external_adapters/{adapterId} {
+      allow get: if isValidId(adapterId) && isSignedIn();
+      allow list: if isSignedIn() && (isRootAdmin() || existing().enabled == true);
+      allow create: if isValidId(adapterId)
+        && isAdmin()
+        && isValidExternalAdapter(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(adapterId)
+        && isAdmin()
+        && isValidExternalAdapter(incoming())
+        && incoming().adapterId == existing().adapterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /backup_snapshots/{backupId} {
+      allow get: if isValidId(backupId) && isAdmin();
+      allow list: if isRootAdmin();
+      allow create: if isValidId(backupId)
+        && isAdmin()
+        && isValidBackupSnapshot(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(backupId)
+        && isAdmin()
+        && isValidBackupSnapshot(incoming())
+        && incoming().backupId == existing().backupId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (isOwner(existing().uid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().uid == request.auth.uid);
+      allow create: if isValidId(notifId)
+        && isValidInAppNotification(incoming())
+        && (isAdmin() || isOwner(incoming().uid))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notifId)
+        && isValidInAppNotification(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /palpay_integrations/{integrationId} {
+      allow get: if isValidId(integrationId) && isAdmin();
+      allow list: if isRootAdmin() || (isSignedIn() && existing().enabled == true);
+      allow create: if isValidId(integrationId)
+        && isAdmin()
+        && isValidPalPayIntegration(incoming())
+        && incoming().integrationId == integrationId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(integrationId)
+        && isAdmin()
+        && isValidPalPayIntegration(incoming())
+        && incoming().integrationId == existing().integrationId
+        && incoming().environment == existing().environment
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /palpay_accounts/{accountId} {
+      allow get: if isValidId(accountId) && isAdmin();
+      allow list: if isRootAdmin() || (isSignedIn() && existing().status == 'ACTIVE');
+      allow create: if isValidId(accountId)
+        && isAdmin()
+        && isValidPalPayAccount(incoming())
+        && incoming().accountId == accountId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(accountId)
+        && isAdmin()
+        && isValidPalPayAccount(incoming())
+        && incoming().accountId == existing().accountId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /palpay_beneficiaries/{beneficiaryId} {
+      allow get: if isValidId(beneficiaryId) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(beneficiaryId)
+        && (isAdmin() || isOwner(incoming().ownerUid))
+        && isValidPalPayBeneficiary(incoming())
+        && incoming().beneficiaryId == beneficiaryId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(beneficiaryId)
+        && (isAdmin() || isOwner(existing().ownerUid))
+        && isValidPalPayBeneficiary(incoming())
+        && incoming().beneficiaryId == existing().beneficiaryId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /palpay_transfer_requests/{requestId} {
+      allow get: if isValidId(requestId) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && (isAdmin() || isOwner(incoming().ownerUid))
+        && isValidPalPayTransferRequest(incoming())
+        && incoming().requestId == requestId
+        && incoming().status in ['REQUESTED', 'AWAITING_CONFIRMATION']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId)
+        && isValidPalPayTransferRequest(incoming())
+        && incoming().requestId == existing().requestId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().idempotencyKey == existing().idempotencyKey
+        && incoming().amountMinor == existing().amountMinor
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerUid)
+            && existing().status in ['REQUESTED', 'AWAITING_CONFIRMATION']
+            && incoming().status in ['CONFIRMED', 'CANCELLED', 'EXPIRED', 'FAILED']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /palpay_transactions/{txId} {
+      allow get: if isValidId(txId) && (isOwner(existing().ownerUid) || isAdmin());
+      allow list: if isSignedIn() && (isRootAdmin() || existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(txId)
+        && (isAdmin() || isOwner(incoming().ownerUid))
+        && isValidPalPayTransaction(incoming())
+        && incoming().txId == txId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(txId)
+        && isValidPalPayTransaction(incoming())
+        && incoming().txId == existing().txId
+        && incoming().requestId == existing().requestId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().idempotencyKey == existing().idempotencyKey
+        && incoming().amountMinor == existing().amountMinor
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(existing().ownerUid)
+            && existing().status in ['Pending', 'Processing', 'Unknown']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'palpayReference', 'responseMessage', 'httpStatus', 'latencyMs', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /palpay_api_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isRootAdmin() || (isSignedIn() && existing().actorUid == request.auth.uid);
+      allow create: if isValidId(logId)
+        && (isAdmin() || isOwner(incoming().actorUid))
+        && isValidPalPayApiLog(incoming())
+        && incoming().logId == logId
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /palpay_reconciliation/{reconId} {
+      allow get: if isValidId(reconId) && isAdmin();
+      allow list: if isRootAdmin();
+      allow create: if isValidId(reconId)
+        && isAdmin()
+        && isValidPalPayReconciliation(incoming())
+        && incoming().reconId == reconId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reconId)
+        && isAdmin()
+        && isValidPalPayReconciliation(incoming())
+        && incoming().reconId == existing().reconId
+        && incoming().txId == existing().txId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /palpay_integration_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isRootAdmin() || (isSignedIn() && existing().settingId == 'default');
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidPalPayIntegrationSettings(incoming())
+        && incoming().settingId == settingId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidPalPayIntegrationSettings(incoming())
+        && incoming().settingId == existing().settingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

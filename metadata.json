@@ -1,0 +1,6 @@
+{
+  "name": "RUKN WALLET 2026 – الركن",
+  "description": "المنظومة المالية الرقمية المتكاملة – تطبيق المواطن، لوحة الإدارة والمدير العام، محرك المساعدات والتمويل، ودفتر الأستاذ المحاسبي المزدوج.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

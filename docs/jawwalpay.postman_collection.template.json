@@ -1,0 +1,65 @@
+{
+  "info": {
+    "_postman_id": "rukn-jawwalpay-template-2026",
+    "name": "RUKN x Jawwal Pay Bridge (PLACEHOLDER TEMPLATE)",
+    "description": "TEMPLATE ONLY — Replace {{JAWWALPAY_OFFICIAL_BASE_URL}} and credentials strictly with official values supplied by Jawwal Pay.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "JAWWALPAY_OFFICIAL_BASE_URL",
+      "value": "https://PARTNER-GATEWAY.EXAMPLE.INVALID/v1"
+    },
+    {
+      "key": "JAWWALPAY_MERCHANT_ID",
+      "value": "REPLACE_WITH_OFFICIAL_MERCHANT_ID"
+    },
+    {
+      "key": "JAWWALPAY_API_KEY",
+      "value": "REPLACE_WITH_OFFICIAL_API_KEY"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Verify Recipient Wallet (Template)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{JAWWALPAY_API_KEY}}" },
+          { "key": "X-Merchant-Id", "value": "{{JAWWALPAY_MERCHANT_ID}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{JAWWALPAY_OFFICIAL_BASE_URL}}/recipients/verify",
+          "host": ["{{JAWWALPAY_OFFICIAL_BASE_URL}}"],
+          "path": ["recipients", "verify"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"recipientIdentifier\": \"0599000000\",\n  \"currency\": \"ILS\",\n  \"sourceSystem\": \"RUKN_WALLET\"\n}"
+        }
+      }
+    },
+    {
+      "name": "2. Execute Wallet Transfer (Template)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{JAWWALPAY_API_KEY}}" },
+          { "key": "X-Merchant-Id", "value": "{{JAWWALPAY_MERCHANT_ID}}" },
+          { "key": "Idempotency-Key", "value": "idem_sample_0001" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": {
+          "raw": "{{JAWWALPAY_OFFICIAL_BASE_URL}}/transfers",
+          "host": ["{{JAWWALPAY_OFFICIAL_BASE_URL}}"],
+          "path": ["transfers"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sourceSystem\": \"RUKN_WALLET\",\n  \"referenceNumber\": \"EXT-20261203-0001\",\n  \"idempotencyKey\": \"idem_sample_0001\",\n  \"merchantId\": \"{{JAWWALPAY_MERCHANT_ID}}\",\n  \"sender\": { \"accountNumber\": \"RKN-10000001\", \"displayName\": \"RUKN Sender\" },\n  \"recipient\": { \"walletIdentifier\": \"0599000000\" },\n  \"amountMinor\": 10000,\n  \"amount\": \"100.00\",\n  \"currency\": \"ILS\",\n  \"note\": \"RUKN Partner Transfer\"\n}"
+        }
+      }
+    }
+  ]
+}

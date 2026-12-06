@@ -1,0 +1,104 @@
+ملحق المرحلة الثانية — تحليل مؤشرات الشبكة في APK «بال باي - محفظتي»
+====================================================================
+المنهج: تحليل ثابت للنصوص المضمّنة داخل classes.dex وموارد APK؛ لم يتم تشغيل التطبيق، أو اعتراض حركة مرور حية، أو تسجيل الدخول، أو إرسال أي طلب إلى الخادم.
+
+1) عنوان API
+------------
+Base URL ظاهر نصيًا:
+https://mahfazatim2.palpay.ps/api/v1.0/
+
+عناوين خدمة أخرى ظاهرة نصيًا:
+- https://mahfzte-5eea4.firebaseio.com  (Firebase Realtime Database URL)
+- https://mahfzte-5eea4.appspot.com  (Firebase Storage bucket)
+- https://e-commerce-test.bop.ps/EcomPayment/RedirectAuthLink  (عنوان إعادة توجيه دفع؛ الاسم يشير إلى test، لكن لم يتم اختبار العنوان)
+- https://walletonline.palpay.ps/responseScript/  (مسار responseScript)
+- https://mahfazatim.palpay.ps  (نطاق صفحات/محتوى)
+
+2) أسماء رؤوس HTTP التي ظهرت كسلاسل في DEX
+------------------------------------------
+- Accept-Language
+- Authorization
+- AuthToken
+- Content-Type
+- User-Agent
+- X-HISABI-VER
+- X-LOGIN-MODE
+- X-MBS-Udid
+- X-PALPAY-Source
+- X-PALPAY-UserToken
+
+كما ظهرت السلاسل التالية ضمن مكتبات Android/Google/Firebase، ولا ينبغي افتراض أنها رؤوس موجهة إلى API المحفظة:
+- X-Android-Cert
+- X-Android-Package
+- X-Goog-Api-Key
+- x-goog-firebase-installations-auth
+- x-firebase-client
+
+تنبيه مهم: وجود أسماء الرؤوس في DEX لا يثبت وحده أنها تُرسل في كل طلب، ولا يحدد ترتيبها أو قيمها. يلزم تتبع مواضع الاستدعاء في الكود المفكوك لتأكيد ذلك. لم تُستخرج أو تُعرض قيم جلسات أو رموز مستخدمين حقيقية.
+
+3) مؤشرات المصادقة والرموز
+--------------------------
+ظهرت أسماء/سلاسل مرتبطة بالمصادقة وإدارة الجلسات:
+- authToken / AuthToken
+- refreshToken / RefreshToken
+- transferToken
+- encryptedAccessToken
+- مسار /api/v1.0/users/authenticate
+- مسار /api/v1.0/users/loginToAccount
+- مسار /authTokens:generate (يبدو مرتبطًا بمكتبة/خدمة أخرى؛ لا يمكن ربطه تلقائيًا بخادم المحفظة)
+
+الاستنتاج المحدود: التطبيق يتضمن مفردات تدل على رموز مصادقة/تحديث ورمز تحويل. لا يمكن من النصوص وحدها الجزم هل توضع في Authorization أو AuthToken أو X-PALPAY-UserToken، ولا ما إذا كانت القيم تُنشأ محليًا أو تصدر من الخادم، ولا مدة صلاحيتها.
+
+4) صيغ البيانات
+----------------
+ظهرت سلاسل نوع المحتوى:
+- application/json
+- application/json; charset=utf-8
+- application/x-www-form-urlencoded; charset=UTF-8
+
+هذا يثبت أن هذه الصيغ موجودة في التطبيق/المكتبات، لكنه لا يثبت أن كل endpoint يستخدم صيغة بعينها. لم يمكن ربط أسماء حقول JSON بمسارات محددة بشكل موثوق من استخراج strings وحده.
+
+5) أمثلة لمسارات واضحة في المصدر
+-------------------------------
+مصادقة ومستخدمون:
+- /api/v1.0/users/authenticate
+- /api/v1.0/users/loginToAccount
+- /api/v1.0/users/passwordChange
+- /api/v1.0/users/getActiveOtp
+- /api/v1.0/users/viewDevices
+- /api/v1.0/users/addDevice
+
+حسابات وتحويلات:
+- /api/v1.0/palpayaccount/getPalPayAccounts
+- /api/v1.0/palpayaccount/ministatement
+- /api/v1.0/palpayaccount/transfersHistory
+- /api/v1.0/palpayaccount/preTransfer
+- /api/v1.0/palpayaccount/confirmTransfer
+- /api/v1.0/palpayaccount/preAddBalance
+- /api/v1.0/palpayaccount/confirmWalletAddBalance
+
+بطاقات:
+- /api/v1.0/cards/getCardKey
+- /api/v1.0/cards/showCardDetails
+- /api/v1.0/cards/preRequestCard
+- /api/v1.0/cards/confirmRequestCard
+
+معلومات عامة:
+- /api/v1.0/info/exchangeRates
+- /api/v1.0/info/countries
+- /api/v1.0/info/cities?govid=
+- /api/v1.0/services/banks
+
+القائمة الأكبر للمسارات موجودة في التقرير الأساسي «تقرير_تحليل_APK_بال_باي.txt».
+
+6) ما يلزم لتأكيد تفاصيل كل طلب
+-------------------------------
+لإنشاء جدول موثوق لكل endpoint يتضمن HTTP method، الرؤوس الفعلية، query parameters، حقول request JSON، نموذج response، وموضع الاستدعاء، يلزم فك DEX إلى Smali/Java/Kotlin ثم تتبع طبقة الشبكة (مثل Retrofit/OkHttp أو عميل مخصص) وربط كل استدعاء بالدوال التي تبنيه. لم تكن أداة decompiler متاحة في بيئة التحليل الحالية؛ لذلك لم أخمّن أسماء الحقول أو methods.
+
+7) الحدود والسلامة
+------------------
+- لم يتم الاتصال بأي endpoint أو فحص صلاحيات الخادم.
+- لم يتم تسجيل الدخول أو إجراء تحويل/دفع.
+- لم يتم كشف قيمة مفتاح API أو أي رمز جلسة.
+- لا يمكن استنتاج نوع قاعدة البيانات الرئيسية من عناوين API وحدها.
+- أي استخدام تكاملي يجب أن يكون عبر وثائق رسمية أو تصريح من مالك الخدمة، ويفضل في بيئة اختبار.
