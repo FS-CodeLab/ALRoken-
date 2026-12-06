@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "محفظة الركن | RUKN WALLET",
+  "short_name": "الركن",
+  "description": "محفظة الركن الرقمية",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0F1E32",
+  "theme_color": "#172C46",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
