@@ -124,3 +124,48 @@
     color: #172C46 !important;
   }
 }
+
+
+/* RUKN premium adaptive design system */
+:root {
+  color-scheme: light;
+  --rukn-bg: #f5f3ed;
+  --rukn-surface: rgba(255,255,255,.88);
+  --rukn-ink: #172c46;
+  --rukn-muted: #718096;
+  --rukn-line: rgba(23,44,70,.10);
+  --rukn-accent: #b99558;
+  --rukn-shadow: 0 18px 55px rgba(23,44,70,.08);
+}
+.dark {
+  color-scheme: dark;
+  --rukn-bg: #091321;
+  --rukn-surface: rgba(17,34,54,.88);
+  --rukn-ink: #f4f0e6;
+  --rukn-muted: #a8b4c3;
+  --rukn-line: rgba(230,220,198,.12);
+  --rukn-accent: #d3b779;
+  --rukn-shadow: 0 20px 60px rgba(0,0,0,.24);
+}
+body { background: var(--rukn-bg); }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button, a { transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+:focus-visible { outline: 3px solid rgba(198,166,107,.7); outline-offset: 3px; }
+::selection { background: rgba(198,166,107,.28); }
+.rukn-glass {
+  background: var(--rukn-surface);
+  border: 1px solid var(--rukn-line);
+  box-shadow: var(--rukn-shadow);
+  backdrop-filter: blur(18px);
+}
+.rukn-gold-gradient { background: linear-gradient(125deg,#e4d1a3 0%,#bd9b5f 45%,#9a7740 100%); }
+.rukn-premium-card {
+  border: 1px solid var(--rukn-line);
+  background: var(--rukn-surface);
+  box-shadow: var(--rukn-shadow);
+  border-radius: 1.25rem;
+}
+@media (max-width: 640px) {
+  body { padding-bottom: env(safe-area-inset-bottom); }
+  button, a { touch-action: manipulation; }
+}
