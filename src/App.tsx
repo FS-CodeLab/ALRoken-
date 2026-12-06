@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { Globe, LogIn, LogOut, Moon, Sun } from 'lucide-react';
+import { Download, Globe, LogIn, LogOut, Moon, Sun } from 'lucide-react';
 import { AdminPortal } from './components/AdminPortal';
 import { CitizenApp } from './components/CitizenApp';
 import { CitizenOnboarding } from './components/CitizenOnboarding';
@@ -28,6 +28,8 @@ import {
 
 type PortalView = 'website' | 'citizen' | 'admin';
 
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }> };
+
 export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [user, setUser] = useState<User | null>(null);
@@ -42,6 +44,39 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [lang, setLang] = useState<'ar' | 'en'>('ar');
   const [authError, setAuthError] = useState('');
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [installing, setInstalling] = useState(false);
+
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((error) => console.warn('RUKN offline setup:', error));
+      }, { once: true });
+    }
+    const handleInstallAvailable = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    const handleInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', handleInstallAvailable);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallAvailable);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    if (!installPrompt) return;
+    setInstalling(true);
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') setInstallPrompt(null);
+    } finally {
+      setInstalling(false);
+    }
+  };
 
   // Sync HTML dir/lang and .dark class
   useEffect(() => {
