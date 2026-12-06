@@ -41,16 +41,9 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from 'recharts';
+import { MobileBottomNav } from './ui/RuknDesignSystem';
+import { TransferAnalytics30DayPanel } from './TransferAnalytics30DayPanel';
+import { useOnlineStatus } from '../lib/useOnlineStatus';
 import {
   collection,
   doc,
@@ -81,7 +74,6 @@ import {
 } from '../lib/receiptPdf';
 import { QrMatrixSvg, RuknDigitalCard } from './QrMatrix';
 import { TransactionSuccessModal } from './TransactionSuccessModal';
-import { build30DayCashflowSeries, type DailyCashflowPoint } from '../lib/cashflowAnalytics';
 import { validatePalPayMobileNumber, type PalPayBeneficiaryDoc } from '../lib/palpayService';
 import {
   AidAllocationDoc,
@@ -133,6 +125,24 @@ import {
   settlePaymentRequest,
   verifyExternalWalletRecipientViaApi,
 } from '../lib/ruknService';
+import { extractExternalApiErrorDetails } from '../lib/httpClient';
+
+interface ExternalApiErrorLogEntry {
+  id: string;
+  timestampIso: string;
+  operation: 'VERIFY_RECIPIENT' | 'DISPATCH_TRANSFER' | 'ACCEPTANCE_IFRAME' | 'VAULT_STATUS';
+  operationLabel: string;
+  railId: string;
+  railName: string;
+  endpoint: string;
+  httpStatus: number;
+  errorCode?: string;
+  errorCategory?: string;
+  receivedMessage: string;
+  rawSnippet?: string;
+  missingFields?: string[];
+  latencyMs?: number;
+}
 
 type CitizenTab =
   | 'overview'
@@ -155,6 +165,7 @@ interface CitizenAppProps {
 }
 
 export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lang }) => {
+  const isOnline = useOnlineStatus();
   const [activeTab, setActiveTab] = useState<CitizenTab>('overview');
   const [selectedCurrency, setSelectedCurrency] = useState<Currency>(account.preferredCurrency || 'ILS');
   const [hideBalances, setHideBalances] = useState(false);
@@ -233,12 +244,22 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
   const [acceptanceReady, setAcceptanceReady] = useState(false);
   const [acceptanceCheckoutUrl, setAcceptanceCheckoutUrl] = useState<string | null>(null);
   const [acceptanceOrderId, setAcceptanceOrderId] = useState<string | null>(null);
+  const [extErrorLogs, setExtErrorLogs] = useState<ExternalApiErrorLogEntry[]>([]);
+  const [showExtErrorLogs, setShowExtErrorLogs] = useState(false);
   const [extStatus, setExtStatus] = useState<{
     ok: boolean;
     msg: string;
     ref?: string;
     externalTxId?: string;
     meta?: string;
+    httpStatus?: number;
+    endpoint?: string;
+    errorCode?: string;
+    errorCategory?: string;
+    missingFields?: string[];
+    rawSnippet?: string;
+    latencyMs?: number;
+    timestampIso?: string;
   } | null>(null);
 
   // Multi-Currency FX state
@@ -554,7 +575,10 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
           setAcceptanceReady(true);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        const details = extractExternalApiErrorDetails(err, '/api/external-wallets/vault-status');
+        console.warn('[RUKN External API Vault Status Warning]', details);
+      });
 
     return () => unsubs.forEach((u) => u());
   }, [uid, email]);
@@ -641,11 +665,6 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
   }, [allTransactions, stmtCurrency, stmtType, stmtFrom, stmtTo]);
 
   const activeChartCurrency: Currency = stmtCurrency === 'ALL' ? chartCurrency : stmtCurrency;
-
-  const cashflow30d = useMemo(
-    () => build30DayCashflowSeries(allTransactions, uid, activeChartCurrency),
-    [allTransactions, uid, activeChartCurrency]
-  );
 
   const transferQuote = useMemo(() => {
     if (!transferAmount.trim()) return null;
@@ -848,6 +867,71 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
     }
   };
 
+  const recordExternalApiError = (params: {
+    operation: ExternalApiErrorLogEntry['operation'];
+    operationLabel: string;
+    railId: string;
+    railName: string;
+    defaultEndpoint: string;
+    error?: unknown;
+    responseFailure?: {
+      httpStatus?: number;
+      endpoint?: string;
+      receivedMessage?: string;
+      errorCode?: string;
+      errorCategory?: string;
+      missingFields?: string[];
+      rawSnippet?: string;
+      latencyMs?: number;
+    };
+  }): ExternalApiErrorLogEntry => {
+    const extracted =
+      params.error !== undefined
+        ? extractExternalApiErrorDetails(params.error, params.defaultEndpoint)
+        : null;
+    const rf = params.responseFailure;
+    const entry: ExternalApiErrorLogEntry = {
+      id: `extlog_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestampIso: extracted?.timestampIso || new Date().toISOString(),
+      operation: params.operation,
+      operationLabel: params.operationLabel,
+      railId: params.railId,
+      railName: params.railName,
+      endpoint: rf?.endpoint || extracted?.endpoint || params.defaultEndpoint,
+      httpStatus:
+        typeof rf?.httpStatus === 'number' && rf.httpStatus > 0
+          ? rf.httpStatus
+          : extracted?.httpStatus ?? 0,
+      errorCode: rf?.errorCode || extracted?.errorCode,
+      errorCategory: rf?.errorCategory || extracted?.errorCategory,
+      receivedMessage:
+        (rf?.receivedMessage || extracted?.receivedMessage || 'تعذر تنفيذ الطلب عبر API').trim(),
+      rawSnippet: rf?.rawSnippet || extracted?.rawSnippet,
+      missingFields:
+        rf?.missingFields && rf.missingFields.length > 0
+          ? rf.missingFields
+          : extracted?.missingFields,
+      latencyMs: rf?.latencyMs ?? extracted?.latencyMs,
+    };
+
+    console.error('[RUKN External API Error]', {
+      operation: entry.operation,
+      railId: entry.railId,
+      endpoint: entry.endpoint,
+      httpStatus: entry.httpStatus,
+      errorCode: entry.errorCode,
+      errorCategory: entry.errorCategory,
+      receivedMessage: entry.receivedMessage,
+      missingFields: entry.missingFields,
+      latencyMs: entry.latencyMs,
+      rawSnippet: entry.rawSnippet,
+      timestampIso: entry.timestampIso,
+    });
+
+    setExtErrorLogs((prev) => [entry, ...prev].slice(0, 10));
+    return entry;
+  };
+
   const resetExtRecipientVerification = () => {
     setExtRecipientVerified(null);
     setExtBeneficiaryConfirmed(false);
@@ -894,9 +978,26 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
         latencyMs: res.latencyMs,
       });
     } catch (err) {
+      const logEntry = recordExternalApiError({
+        operation: 'VERIFY_RECIPIENT',
+        operationLabel: `التحقق من حساب المستفيد (${activeExtRail.walletCode})`,
+        railId: activeExtRail.railId,
+        railName: activeExtRail.walletName,
+        defaultEndpoint: '/api/external-wallets/verify-recipient',
+        error: err,
+      });
       setExtStatus({
         ok: false,
-        msg: err instanceof Error ? err.message : 'تعذر التحقق من الحساب',
+        msg: logEntry.receivedMessage,
+        httpStatus: logEntry.httpStatus,
+        endpoint: logEntry.endpoint,
+        errorCode: logEntry.errorCode,
+        errorCategory: logEntry.errorCategory,
+        missingFields: logEntry.missingFields,
+        rawSnippet: logEntry.rawSnippet,
+        latencyMs: logEntry.latencyMs,
+        timestampIso: logEntry.timestampIso,
+        meta: `${logEntry.httpStatus > 0 ? `HTTP ${logEntry.httpStatus}` : 'NETWORK ERROR'} · ${logEntry.endpoint}${logEntry.latencyMs !== undefined ? ` · ${logEntry.latencyMs}ms` : ''}`,
       });
     } finally {
       setExtVerifying(false);
@@ -961,17 +1062,59 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
           channelLabel: `تحويل مباشر عبر API — ${railSnapshot.walletName}`,
         });
       } else {
+        const logEntry = recordExternalApiError({
+          operation: 'DISPATCH_TRANSFER',
+          operationLabel: `إرسال تحويل خارجي (${railSnapshot.walletCode})`,
+          railId: railSnapshot.railId,
+          railName: railSnapshot.walletName,
+          defaultEndpoint: res.endpoint || '/api/external-wallets/dispatch',
+          responseFailure: {
+            httpStatus: res.httpStatus,
+            endpoint: res.endpoint,
+            receivedMessage: res.error || 'خطأ API غير محدد',
+            errorCode: res.errorCode,
+            errorCategory: res.errorCategory,
+            missingFields: res.missingFields,
+            rawSnippet: res.rawSnippet,
+            latencyMs: res.latencyMs,
+          },
+        });
         setExtStatus({
           ok: false,
-          msg: `رفض خادم ${railSnapshot.walletName} التحويل وتم رد المبلغ المحجوز تلقائياً إلى رصيدك المتاح: ${res.error || 'خطأ API'}`,
+          msg: `رفض خادم ${railSnapshot.walletName} التحويل وتم رد المبلغ المحجوز تلقائياً إلى رصيدك المتاح: ${logEntry.receivedMessage}`,
           ref: res.referenceNumber,
-          meta: res.httpStatus ? `HTTP ${res.httpStatus} · ${res.latencyMs}ms` : undefined,
+          httpStatus: logEntry.httpStatus,
+          endpoint: logEntry.endpoint,
+          errorCode: logEntry.errorCode,
+          errorCategory: logEntry.errorCategory,
+          missingFields: logEntry.missingFields,
+          rawSnippet: logEntry.rawSnippet,
+          latencyMs: logEntry.latencyMs,
+          timestampIso: logEntry.timestampIso,
+          meta: `${logEntry.httpStatus > 0 ? `HTTP ${logEntry.httpStatus}` : 'NETWORK ERROR'} · ${logEntry.endpoint} · ${res.latencyMs}ms`,
         });
       }
     } catch (err) {
+      const logEntry = recordExternalApiError({
+        operation: 'DISPATCH_TRANSFER',
+        operationLabel: `إرسال تحويل خارجي (${railSnapshot.walletCode})`,
+        railId: railSnapshot.railId,
+        railName: railSnapshot.walletName,
+        defaultEndpoint: '/api/external-wallets/dispatch',
+        error: err,
+      });
       setExtStatus({
         ok: false,
-        msg: err instanceof Error ? err.message : 'تعذر تنفيذ التحويل عبر API',
+        msg: logEntry.receivedMessage,
+        httpStatus: logEntry.httpStatus,
+        endpoint: logEntry.endpoint,
+        errorCode: logEntry.errorCode,
+        errorCategory: logEntry.errorCategory,
+        missingFields: logEntry.missingFields,
+        rawSnippet: logEntry.rawSnippet,
+        latencyMs: logEntry.latencyMs,
+        timestampIso: logEntry.timestampIso,
+        meta: `${logEntry.httpStatus > 0 ? `HTTP ${logEntry.httpStatus}` : 'NETWORK ERROR'} · ${logEntry.endpoint}`,
       });
     } finally {
       txSubmitLockRef.current = false;
@@ -990,10 +1133,31 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
         customerName: account.displayName,
       });
       if (!session.ok || !session.iframeUrl || !session.iframeUrl.startsWith('https://')) {
+        const logEntry = recordExternalApiError({
+          operation: 'ACCEPTANCE_IFRAME',
+          operationLabel: 'بدء جلسة الدفع Acceptance Iframe',
+          railId: 'rail_jawwalpay',
+          railName: 'Jawwal Pay',
+          defaultEndpoint: session.endpoint || '/api/jawwalpay/acceptance-session',
+          responseFailure: {
+            httpStatus: session.httpStatus,
+            endpoint: session.endpoint,
+            receivedMessage: session.error || 'تعذر إنشاء جلسة الدفع عبر مسار /api/acceptance/iframes',
+            errorCode: session.errorCode,
+            missingFields: session.missingFields,
+            latencyMs: session.latencyMs,
+          },
+        });
         setExtStatus({
           ok: false,
-          msg: session.error || 'تعذر إنشاء جلسة الدفع عبر مسار /api/acceptance/iframes',
-          meta: session.httpStatus ? `HTTP ${session.httpStatus} · ${session.latencyMs}ms` : undefined,
+          msg: logEntry.receivedMessage,
+          httpStatus: logEntry.httpStatus,
+          endpoint: logEntry.endpoint,
+          errorCode: logEntry.errorCode,
+          missingFields: logEntry.missingFields,
+          latencyMs: logEntry.latencyMs,
+          timestampIso: logEntry.timestampIso,
+          meta: `${logEntry.httpStatus > 0 ? `HTTP ${logEntry.httpStatus}` : 'NETWORK ERROR'} · ${logEntry.endpoint} · ${session.latencyMs}ms`,
         });
         return;
       }
@@ -1005,9 +1169,25 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
         meta: session.orderId ? `Order #${session.orderId} · HTTP ${session.httpStatus}` : undefined,
       });
     } catch (err) {
+      const logEntry = recordExternalApiError({
+        operation: 'ACCEPTANCE_IFRAME',
+        operationLabel: 'بدء جلسة الدفع Acceptance Iframe',
+        railId: 'rail_jawwalpay',
+        railName: 'Jawwal Pay',
+        defaultEndpoint: '/api/jawwalpay/acceptance-session',
+        error: err,
+      });
       setExtStatus({
         ok: false,
-        msg: err instanceof Error ? err.message : 'تعذر بدء جلسة الدفع Iframe',
+        msg: logEntry.receivedMessage,
+        httpStatus: logEntry.httpStatus,
+        endpoint: logEntry.endpoint,
+        errorCode: logEntry.errorCode,
+        missingFields: logEntry.missingFields,
+        rawSnippet: logEntry.rawSnippet,
+        latencyMs: logEntry.latencyMs,
+        timestampIso: logEntry.timestampIso,
+        meta: `${logEntry.httpStatus > 0 ? `HTTP ${logEntry.httpStatus}` : 'NETWORK ERROR'} · ${logEntry.endpoint}`,
       });
     } finally {
       setBusy(false);
@@ -1458,7 +1638,17 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 md:px-6 pt-6 pb-24 lg:pb-8 space-y-6">
+      {/* Offline Safety Guard */}
+      {!isOnline && (
+        <div className="p-4 rounded-xl bg-[#D64C55]/12 border border-[#D64C55]/35 text-[#A62B34] dark:text-[#F58B92] text-sm font-semibold flex items-center gap-3">
+          <ShieldAlert className="w-5 h-5 shrink-0" />
+          <span>
+            أنت غير متصل بالإنترنت حالياً — تم إيقاف التحويلات والسحوبات المالية مؤقتاً لحماية رصيدك حتى عودة الاتصال.
+          </span>
+        </div>
+      )}
+
       {/* Maintenance Banner */}
       {sysConfig.maintenanceMode && (
         <div className="p-4 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-sm flex items-center gap-3">
@@ -1653,7 +1843,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                     setTransferMode('INTERNAL');
                     setActiveTab('transfer');
                   }}
-                  disabled={!isVerified || !sysConfig.globalTransfersEnabled}
+                  disabled={!isOnline || !isVerified || !sysConfig.globalTransfersEnabled}
                   className="py-2 px-3 rounded-xl bg-[#172C46] text-white text-xs font-semibold hover:bg-[#1f3b5c] disabled:opacity-45 whitespace-nowrap"
                 >
                   إرسال الأموال
@@ -1827,6 +2017,15 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
               );
             })}
           </div>
+
+          {/* 30-DAY TRANSFER ANALYTICS ON OVERVIEW */}
+          <TransferAnalytics30DayPanel
+            transactions={allTransactions}
+            uid={uid}
+            currency={selectedCurrency}
+            onCurrencyChange={(cur) => setSelectedCurrency(cur)}
+            lang={lang}
+          />
 
           {/* Aid Allocations & Recent Ledger Transactions */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -2657,19 +2856,108 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
 
                   {extStatus && (
                     <div
-                      className={`p-4 rounded-xl text-xs space-y-1 ${
+                      className={`p-4 rounded-xl text-xs space-y-2 ${
                         extStatus.ok
                           ? 'bg-emerald-500/10 border border-emerald-500/25 text-emerald-800 dark:text-emerald-200'
                           : 'bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300'
                       }`}
                     >
-                      <div className="font-bold text-sm">{extStatus.msg}</div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-sm">{extStatus.msg}</div>
+                        {!extStatus.ok && (extStatus.httpStatus !== undefined || extStatus.errorCode) && (
+                          <div className="flex flex-wrap items-center gap-1.5 font-mono-tabular text-[11px]" dir="ltr">
+                            <span className="px-2 py-0.5 rounded bg-red-600/15 border border-red-500/30 font-bold">
+                              {extStatus.httpStatus && extStatus.httpStatus > 0 ? `HTTP ${extStatus.httpStatus}` : 'NETWORK / 0'}
+                            </span>
+                            {extStatus.errorCode && (
+                              <span className="px-2 py-0.5 rounded bg-red-600/10 border border-red-500/20">
+                                {extStatus.errorCode}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                       {extStatus.ref && (
                         <div className="font-mono-tabular">
                           مرجع الركن: {extStatus.ref} {extStatus.externalTxId ? `· مرجع API: ${extStatus.externalTxId}` : ''}
                         </div>
                       )}
-                      {extStatus.meta && <div className="font-mono-tabular opacity-80">{extStatus.meta}</div>}
+                      {extStatus.meta && <div className="font-mono-tabular opacity-85" dir="ltr">{extStatus.meta}</div>}
+                      {!extStatus.ok && extStatus.missingFields && extStatus.missingFields.length > 0 && (
+                        <div className="p-2.5 rounded-lg bg-white/70 dark:bg-[#0B1523]/70 border border-red-500/20 space-y-1">
+                          <div className="font-bold">إعدادات مطلوبة على الخادم لإتمام الاتصال:</div>
+                          <ul className="list-disc list-inside space-y-0.5 font-mono-tabular" dir="ltr">
+                            {extStatus.missingFields.map((mf) => (
+                              <li key={mf}>{mf}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {!extStatus.ok && extStatus.rawSnippet && (
+                        <div className="p-2.5 rounded-lg bg-white/70 dark:bg-[#0B1523]/70 border border-red-500/20 space-y-1">
+                          <div className="font-bold">مقتطف الاستجابة الخام المستلمة من الخادم:</div>
+                          <div className="font-mono-tabular text-[11px] break-all opacity-90" dir="ltr">
+                            {extStatus.rawSnippet}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {extErrorLogs.length > 0 && (
+                    <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-3 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowExtErrorLogs((prev) => !prev)}
+                          className="font-bold text-red-700 dark:text-red-300 hover:underline flex items-center gap-1.5"
+                        >
+                          <span>
+                            {showExtErrorLogs ? 'إخفاء' : 'عرض'} سجل أخطاء استدعاءات API الخارجية ({extErrorLogs.length})
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExtErrorLogs([]);
+                            setShowExtErrorLogs(false);
+                          }}
+                          className="text-[11px] font-semibold text-[#172C46]/70 dark:text-slate-300 hover:underline"
+                        >
+                          مسح السجل
+                        </button>
+                      </div>
+                      {showExtErrorLogs && (
+                        <div className="space-y-2 max-h-64 overflow-y-auto pt-1">
+                          {extErrorLogs.map((logItem) => (
+                            <div
+                              key={logItem.id}
+                              className="p-2.5 rounded-lg bg-white dark:bg-[#122238] border border-red-500/20 space-y-1"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-bold text-[#172C46] dark:text-white">
+                                  {logItem.operationLabel}
+                                </span>
+                                <span className="font-mono-tabular text-[11px] text-red-600 dark:text-red-400 font-bold" dir="ltr">
+                                  {logItem.httpStatus > 0 ? `HTTP ${logItem.httpStatus}` : 'NETWORK / 0'} ·{' '}
+                                  {new Date(logItem.timestampIso).toLocaleTimeString('ar-EG')}
+                                </span>
+                              </div>
+                              <div className="font-mono-tabular text-[11px] text-[#172C46]/70 dark:text-slate-300" dir="ltr">
+                                {logItem.endpoint}
+                                {logItem.errorCode ? ` · ${logItem.errorCode}` : ''}
+                                {logItem.latencyMs !== undefined ? ` · ${logItem.latencyMs}ms` : ''}
+                              </div>
+                              <div className="text-red-700 dark:text-red-300">{logItem.receivedMessage}</div>
+                              {logItem.rawSnippet && (
+                                <div className="font-mono-tabular text-[10px] text-[#172C46]/75 dark:text-slate-400 break-all" dir="ltr">
+                                  Raw: {logItem.rawSnippet}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -3284,139 +3572,18 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
             </div>
           </div>
 
-          {/* 30-DAY CASHFLOW ANALYTICS CHART (RECHARTS) */}
-          <div className="rounded-2xl border border-[#172C46]/12 dark:border-white/10 bg-[#F8F7F3] dark:bg-[#0B1523] p-5 space-y-4 no-print">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-extrabold text-[#172C46] dark:text-white">
-                  التدفقات المالية خلال آخر 30 يوماً (الإيداعات مقابل المسحوبات)
-                </h3>
-                <p className="text-[11px] text-[#172C46]/60 dark:text-slate-400 mt-0.5">
-                  متابعة بصرية يومية للعمليات المؤكدة بعملة {activeChartCurrency} دون خلط بين العملات.
-                </p>
-              </div>
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10">
-                {(['ILS', 'USD', 'JOD'] as Currency[]).map((cur) => (
-                  <button
-                    key={cur}
-                    type="button"
-                    onClick={() => {
-                      setChartCurrency(cur);
-                      if (stmtCurrency !== 'ALL') setStmtCurrency(cur);
-                    }}
-                    className={`px-3 py-1 rounded-lg text-xs font-mono-tabular font-bold transition-colors ${
-                      activeChartCurrency === cur
-                        ? 'bg-[#172C46] text-[#C6A66B]'
-                        : 'text-[#172C46]/70 dark:text-slate-300 hover:bg-[#F8F7F3] dark:hover:bg-white/5'
-                    }`}
-                  >
-                    {cur}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-xl bg-white dark:bg-[#122238] border border-emerald-500/25 p-3.5">
-                <div className="text-[11px] text-[#172C46]/65 dark:text-slate-400">إجمالي الإيداعات (30 يوماً)</div>
-                <div className="text-lg font-extrabold font-mono-tabular text-emerald-600 dark:text-emerald-400 mt-1" dir="ltr">
-                  +{formatMinorUnits(cashflow30d.totalDepositsMinor, activeChartCurrency)}
-                </div>
-              </div>
-              <div className="rounded-xl bg-white dark:bg-[#122238] border border-rose-500/25 p-3.5">
-                <div className="text-[11px] text-[#172C46]/65 dark:text-slate-400">إجمالي المسحوبات (30 يوماً)</div>
-                <div className="text-lg font-extrabold font-mono-tabular text-rose-600 dark:text-rose-400 mt-1" dir="ltr">
-                  -{formatMinorUnits(cashflow30d.totalWithdrawalsMinor, activeChartCurrency)}
-                </div>
-              </div>
-              <div className="rounded-xl bg-white dark:bg-[#122238] border border-[#C6A66B]/35 p-3.5">
-                <div className="text-[11px] text-[#172C46]/65 dark:text-slate-400">صافي التدفق المالي</div>
-                <div
-                  className={`text-lg font-extrabold font-mono-tabular mt-1 ${
-                    cashflow30d.netFlowMinor > 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : cashflow30d.netFlowMinor < 0
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-[#172C46] dark:text-[#DFC690]'
-                  }`}
-                  dir="ltr"
-                >
-                  {cashflow30d.netFlowMinor > 0 ? '+' : ''}
-                  {formatMinorUnits(cashflow30d.netFlowMinor, activeChartCurrency)}
-                </div>
-              </div>
-            </div>
-
-            {cashflow30d.activeTxCount === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#172C46]/20 dark:border-white/15 bg-white dark:bg-[#122238] py-10 px-4 text-center space-y-2">
-                <div className="text-sm font-bold text-[#172C46] dark:text-white">
-                  لا توجد إيداعات أو مسحوبات مؤكدة بعملة {activeChartCurrency} خلال آخر 30 يوماً
-                </div>
-                <p className="text-xs text-[#172C46]/60 dark:text-slate-400">
-                  جرّب اختيار عملة أخرى من الأعلى أو نفّذ أول عملية مالية لتظهر التدفقات هنا تلقائياً.
-                </p>
-              </div>
-            ) : (
-              <div className="rounded-xl bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 p-3 pt-4" dir="ltr">
-                <ResponsiveContainer width="100%" height={260}>
-                  <BarChart data={cashflow30d.points} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.22)" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fontSize: 10, fill: '#94A3B8' }}
-                      axisLine={false}
-                      tickLine={false}
-                      interval={4}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 10, fill: '#94A3B8' }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={48}
-                    />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(198, 166, 107, 0.08)' }}
-                      content={({ active, payload }) => {
-                        if (!active || !payload || payload.length === 0) return null;
-                        const pt = payload[0]?.payload as DailyCashflowPoint | undefined;
-                        if (!pt) return null;
-                        return (
-                          <div
-                            dir="rtl"
-                            className="rounded-xl bg-[#0B1523] text-white border border-[#C6A66B]/45 px-3.5 py-2.5 shadow-xl text-xs space-y-1"
-                          >
-                            <div className="font-mono-tabular font-bold text-[#C6A66B] border-b border-white/10 pb-1">
-                              {pt.dateKey}
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                              <span className="text-emerald-300">الإيداعات:</span>
-                              <span className="font-mono-tabular font-bold" dir="ltr">
-                                +{formatMinorUnits(pt.depositsMinor, activeChartCurrency)}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-4">
-                              <span className="text-rose-300">المسحوبات:</span>
-                              <span className="font-mono-tabular font-bold" dir="ltr">
-                                -{formatMinorUnits(pt.withdrawalsMinor, activeChartCurrency)}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      }}
-                    />
-                    <Legend
-                      formatter={(val) => (
-                        <span className="text-xs font-semibold text-[#172C46] dark:text-slate-200 mx-1">
-                          {val === 'deposits' ? 'الإيداعات' : 'المسحوبات'}
-                        </span>
-                      )}
-                    />
-                    <Bar dataKey="deposits" name="deposits" fill="#10B981" radius={[4, 4, 0, 0]} maxBarSize={14} />
-                    <Bar dataKey="withdrawals" name="withdrawals" fill="#F43F5E" radius={[4, 4, 0, 0]} maxBarSize={14} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
+          {/* 30-DAY TRANSFER ANALYTICS CHART (RECHARTS COMPOSED CHART) */}
+          <div className="no-print">
+            <TransferAnalytics30DayPanel
+              transactions={allTransactions}
+              uid={uid}
+              currency={activeChartCurrency}
+              onCurrencyChange={(cur) => {
+                setChartCurrency(cur);
+                if (stmtCurrency !== 'ALL') setStmtCurrency(cur);
+              }}
+              lang={lang}
+            />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3 no-print">
@@ -4249,6 +4416,23 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
             prev && prev.txId === savedTxId ? { ...prev, alreadySaved: true } : prev
           )
         }
+      />
+
+      <MobileBottomNav
+        activeId={activeTab}
+        onSelect={(id) => setActiveTab(id as CitizenTab)}
+        items={[
+          { id: 'overview', label: lang === 'ar' ? 'الرئيسية' : 'Home', icon: <WalletIcon className="w-5 h-5" /> },
+          { id: 'transfer', label: lang === 'ar' ? 'تحويل' : 'Transfer', icon: <Send className="w-5 h-5" /> },
+          { id: 'statements', label: lang === 'ar' ? 'كشف الحساب' : 'Statements', icon: <FileText className="w-5 h-5" /> },
+          {
+            id: 'notifications',
+            label: lang === 'ar' ? 'الإشعارات' : 'Alerts',
+            icon: <Bell className="w-5 h-5" />,
+            badgeCount: unreadNotificationCount,
+          },
+          { id: 'security', label: lang === 'ar' ? 'الأمان' : 'Security', icon: <Lock className="w-5 h-5" /> },
+        ]}
       />
     </div>
   );

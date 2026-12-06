@@ -102,6 +102,8 @@ import {
   type PalPayEnvironment,
   type PalPayTxStatus,
 } from './server/palpayIntegration.ts';
+import { createRuknPartnerApiEngine } from './server/ruknPartnerApi.ts';
+import { validateProviderConfig } from './src/lib/payments/payment.guard.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -206,71 +208,153 @@ const acceptanceIframeRuntimeRef: {
   updatedAt: new Date().toISOString(),
 };
 
+const EXTERNAL_RAILS_META_PATH = path.join('/tmp', 'rukn_external_rails_meta_v1.json');
+
+interface PersistedRailNonSecretMeta {
+  apiEndpoint?: string;
+  verifyEndpoint?: string;
+  authMode?: ExternalWalletAuthMode;
+  headerName?: string;
+  merchantId?: string;
+  palpaySource?: string;
+  palpayHisabiVer?: string;
+  palpayDeviceUdid?: string;
+  palpayTransferMode?: PalPayTransferWorkflow;
+  mpayWorkflow?: JawwalMpayWorkflow;
+  acceptanceIframeId?: string;
+  acceptanceIntegrationId?: string;
+  firebaseProjectId?: string;
+  firebaseAppId?: string;
+  firebaseDatabaseUrl?: string;
+  firebaseStorageBucket?: string;
+  updatedAt?: string;
+}
+
+function readAllRailNonSecretMeta(): Record<string, PersistedRailNonSecretMeta> {
+  try {
+    if (!fs.existsSync(EXTERNAL_RAILS_META_PATH)) return {};
+    const raw = fs.readFileSync(EXTERNAL_RAILS_META_PATH, 'utf8').trim();
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, PersistedRailNonSecretMeta>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveRailNonSecretMeta(cfg: ExternalWalletSecretConfig): void {
+  try {
+    const all = readAllRailNonSecretMeta();
+    all[cfg.railId] = {
+      apiEndpoint: cfg.apiEndpoint,
+      verifyEndpoint: cfg.verifyEndpoint,
+      authMode: cfg.authMode,
+      headerName: cfg.headerName,
+      merchantId: cfg.merchantId,
+      palpaySource: cfg.palpaySource,
+      palpayHisabiVer: cfg.palpayHisabiVer,
+      palpayDeviceUdid: cfg.palpayDeviceUdid,
+      palpayTransferMode: cfg.palpayTransferMode,
+      mpayWorkflow: cfg.mpayWorkflow,
+      acceptanceIframeId: cfg.acceptanceIframeId,
+      acceptanceIntegrationId: cfg.acceptanceIntegrationId,
+      firebaseProjectId: cfg.firebaseProjectId,
+      firebaseAppId: cfg.firebaseAppId,
+      firebaseDatabaseUrl: cfg.firebaseDatabaseUrl,
+      firebaseStorageBucket: cfg.firebaseStorageBucket,
+      updatedAt: cfg.updatedAt,
+    };
+    fs.writeFileSync(EXTERNAL_RAILS_META_PATH, JSON.stringify(all, null, 2), { mode: 0o600 });
+  } catch {
+    // Keep runtime vault active even if /tmp is read-only
+  }
+}
+
 function hydrateExternalRailFromEnvOrRequest(railId: string): ExternalWalletSecretConfig | null {
   if (!SUPPORTED_EXTERNAL_RAIL_IDS.has(railId)) return null;
   const existing = externalWalletVault.get(railId);
   if (existing) return existing;
+
+  const persistedMeta = readAllRailNonSecretMeta()[railId];
+  const vaultedSecrets =
+    getVaultSecretValues(railId) ||
+    (railId === PALPAY_RAIL_ID ? getVaultSecretValues('palpay_production') : null);
 
   if (railId === PALPAY_RAIL_ID) {
     const envApiKey = (process.env.PALPAY_API_KEY || process.env.EXTERNAL_WALLET_API_KEY || '').trim();
     const envUserToken = (process.env.PALPAY_USER_TOKEN || '').trim();
     const envHmac = (process.env.PALPAY_HMAC_SECRET || process.env.EXTERNAL_WALLET_HMAC_SECRET || '').trim();
     const envApiUrl = (process.env.PALPAY_BASE_URL || process.env.PALPAY_API_URL || PALPAY_DEFAULT_BASE_URL).trim();
-    if (!envApiKey && !envUserToken) return null;
-    return {
+
+    const resolvedKey = (vaultedSecrets?.apiKey || vaultedSecrets?.userToken || envApiKey || envUserToken).trim();
+    const resolvedUserToken = (vaultedSecrets?.userToken || envUserToken || resolvedKey).trim();
+    if (!resolvedKey) return null;
+
+    const hydrated: ExternalWalletSecretConfig = {
       railId: PALPAY_RAIL_ID,
-      apiEndpoint: envApiUrl,
-      authMode: 'PALPAY_V1',
-      apiKey: envApiKey || envUserToken,
-      palpayUserToken: envUserToken || envApiKey,
-      palpaySource: (process.env.PALPAY_SOURCE || 'ANDROID').trim(),
-      palpayHisabiVer: (process.env.PALPAY_HISABI_VER || '').trim() || undefined,
-      palpayDeviceUdid: (process.env.PALPAY_DEVICE_UDID || '').trim() || undefined,
-      palpayTransferMode: 'PAY_TO_FRIEND',
-      hmacSecret: envHmac || undefined,
-      updatedAt: new Date().toISOString(),
+      apiEndpoint: persistedMeta?.apiEndpoint || envApiUrl,
+      verifyEndpoint: persistedMeta?.verifyEndpoint || undefined,
+      authMode: persistedMeta?.authMode || 'PALPAY_V1',
+      headerName: persistedMeta?.headerName || undefined,
+      apiKey: resolvedKey,
+      palpayUserToken: resolvedUserToken || resolvedKey,
+      palpaySource: persistedMeta?.palpaySource || (process.env.PALPAY_SOURCE || 'ANDROID').trim(),
+      palpayHisabiVer: persistedMeta?.palpayHisabiVer || (process.env.PALPAY_HISABI_VER || '').trim() || undefined,
+      palpayDeviceUdid: persistedMeta?.palpayDeviceUdid || (process.env.PALPAY_DEVICE_UDID || '').trim() || undefined,
+      palpayTransferMode: persistedMeta?.palpayTransferMode || 'PAY_TO_FRIEND',
+      hmacSecret: (vaultedSecrets?.hmacSecret || envHmac).trim() || undefined,
+      updatedAt: persistedMeta?.updatedAt || new Date().toISOString(),
     };
+    externalWalletVault.set(PALPAY_RAIL_ID, hydrated);
+    return hydrated;
   }
 
   // Jawwal Pay (MPAY): strictly require explicit verified JAWWALPAY_API_URL and JAWWALPAY_API_KEY (never guess hostnames)
-  const jwpApiUrl = (process.env.JAWWALPAY_API_URL || '').trim();
-  const jwpVerifyUrl = (process.env.JAWWALPAY_VERIFY_URL || '').trim();
-  const jwpApiKey = (process.env.JAWWALPAY_API_KEY || '').trim();
-  const jwpMerchantId = (process.env.JAWWALPAY_MERCHANT_ID || '').trim();
-  const jwpHmac = (process.env.JAWWALPAY_HMAC_SECRET || '').trim();
-  const jwpRootsToken = (process.env.JAWWALPAY_MPAY_ROOTS_TOKEN || '').trim();
+  const jwpApiUrl = (persistedMeta?.apiEndpoint || process.env.JAWWALPAY_API_URL || '').trim();
+  const jwpVerifyUrl = (persistedMeta?.verifyEndpoint || process.env.JAWWALPAY_VERIFY_URL || '').trim();
+  const jwpApiKey = (vaultedSecrets?.apiKey || process.env.JAWWALPAY_API_KEY || '').trim();
+  const jwpMerchantId = (persistedMeta?.merchantId || process.env.JAWWALPAY_MERCHANT_ID || '').trim();
+  const jwpHmac = (vaultedSecrets?.hmacSecret || process.env.JAWWALPAY_HMAC_SECRET || '').trim();
+  const jwpRootsToken = (vaultedSecrets?.rootsToken || process.env.JAWWALPAY_MPAY_ROOTS_TOKEN || '').trim();
   const jwpMpayWorkflow: JawwalMpayWorkflow =
-    process.env.JAWWALPAY_MPAY_WORKFLOW === 'CREATE_CONFIRM'
+    persistedMeta?.mpayWorkflow ||
+    (process.env.JAWWALPAY_MPAY_WORKFLOW === 'CREATE_CONFIRM'
       ? 'CREATE_CONFIRM'
       : process.env.JAWWALPAY_MPAY_WORKFLOW === 'ACCEPTANCE_IFRAME'
       ? 'ACCEPTANCE_IFRAME'
-      : 'INITIATE_CONFIRM';
-  const jwpAuthEnv = (process.env.JAWWALPAY_AUTH_MODE || 'JAWWALPAY_MPAY').trim();
+      : 'INITIATE_CONFIRM');
+  const jwpAuthEnv = (persistedMeta?.authMode || process.env.JAWWALPAY_AUTH_MODE || 'JAWWALPAY_MPAY').trim();
   const jwpAuthMode: ExternalWalletAuthMode =
     jwpAuthEnv === 'BEARER' || jwpAuthEnv === 'API_KEY_HEADER' || jwpAuthEnv === 'HMAC_SHA256'
       ? jwpAuthEnv
       : 'JAWWALPAY_MPAY';
   if (!jwpApiUrl || !jwpApiKey) return null;
-  return {
+
+  const hydrated: ExternalWalletSecretConfig = {
     railId: JAWWALPAY_RAIL_ID,
     apiEndpoint: jwpApiUrl,
     verifyEndpoint: jwpVerifyUrl || undefined,
     authMode: jwpAuthMode,
-    headerName: (process.env.JAWWALPAY_HEADER_NAME || '').trim() || undefined,
+    headerName: persistedMeta?.headerName || (process.env.JAWWALPAY_HEADER_NAME || '').trim() || undefined,
     merchantId: jwpMerchantId || undefined,
     apiKey: jwpApiKey,
     hmacSecret: jwpHmac || undefined,
     mpayRootsToken: jwpRootsToken || undefined,
     mpayWorkflow: jwpMpayWorkflow,
-    acceptanceIframeId: acceptanceIframeRuntimeRef.iframeId || undefined,
-    acceptanceIntegrationId: acceptanceIframeRuntimeRef.integrationId || undefined,
-    firebaseProjectId: jawwalFirebaseRuntimeRef.projectId,
-    firebaseAppId: jawwalFirebaseRuntimeRef.appId,
-    firebaseDatabaseUrl: jawwalFirebaseRuntimeRef.databaseUrl,
-    firebaseStorageBucket: jawwalFirebaseRuntimeRef.storageBucket,
-    firebaseApiKey: jawwalFirebaseRuntimeRef.apiKey || undefined,
-    updatedAt: new Date().toISOString(),
+    acceptanceIframeId: persistedMeta?.acceptanceIframeId || acceptanceIframeRuntimeRef.iframeId || undefined,
+    acceptanceIntegrationId:
+      persistedMeta?.acceptanceIntegrationId || acceptanceIframeRuntimeRef.integrationId || undefined,
+    firebaseProjectId: persistedMeta?.firebaseProjectId || jawwalFirebaseRuntimeRef.projectId,
+    firebaseAppId: persistedMeta?.firebaseAppId || jawwalFirebaseRuntimeRef.appId,
+    firebaseDatabaseUrl: persistedMeta?.firebaseDatabaseUrl || jawwalFirebaseRuntimeRef.databaseUrl,
+    firebaseStorageBucket: persistedMeta?.firebaseStorageBucket || jawwalFirebaseRuntimeRef.storageBucket,
+    firebaseApiKey: (vaultedSecrets?.firebaseApiKey || jawwalFirebaseRuntimeRef.apiKey || '').trim() || undefined,
+    updatedAt: persistedMeta?.updatedAt || new Date().toISOString(),
   };
+  externalWalletVault.set(JAWWALPAY_RAIL_ID, hydrated);
+  return hydrated;
 }
 
 let googleCertsCache: { certs: Record<string, string>; expiresAtMs: number } | null = null;
@@ -883,12 +967,13 @@ async function startServer() {
     return next();
   });
 
-  // API CSRF Origin Guard + Sliding Rate Limiter + Real-Time Telemetry
+  // API CSRF Origin Guard (browser routes) + Sliding Rate Limiter + Real-Time Telemetry
   app.use('/api', (req, res, next) => {
     const startedAt = Date.now();
     const clientIp = maskIpAddress(req.ip || req.socket?.remoteAddress);
+    const isServerPartnerV1 = req.path === '/v1' || req.path.startsWith('/v1/');
 
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+    if (!isServerPartnerV1 && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
       if (
         !isSameOriginOrAllowedApiRequest(
           req.headers.origin,
@@ -1997,14 +2082,25 @@ async function startServer() {
         acceptanceIframeRuntimeRef.integrationId;
 
       if (!vaulted?.apiEndpoint || !vaulted?.apiKey) {
+        const missingFields: string[] = [];
+        if (!vaulted?.apiEndpoint) missingFields.push('JAWWALPAY_API_URL (رابط HTTPS الرسمي)');
+        if (!vaulted?.apiKey) missingFields.push('JAWWALPAY_API_KEY (مفتاح API الرسمي)');
         return res.status(503).json({
           ok: false,
-          error: 'بوابة الدفع غير مهيأة برابط HTTPS ومفتاح API على الخادم بعد',
+          errorCode: 'JAWWALPAY_MISSING_CONFIG',
+          missingFields,
+          error:
+            'بوابة الدفع جوال بي غير مهيأة برابط HTTPS ومفتاح API على الخادم بعد. يرجى إدخالهما من مركز التكاملات في لوحة الإدارة أو متغيرات الخادم.',
         });
       }
       if (!effectiveIframeId || !effectiveIntegrationId) {
+        const missingFields: string[] = [];
+        if (!effectiveIframeId) missingFields.push('IframeID');
+        if (!effectiveIntegrationId) missingFields.push('Integration ID');
         return res.status(400).json({
           ok: false,
+          errorCode: 'JAWWALPAY_IFRAME_IDS_MISSING',
+          missingFields,
           error: 'يلزم إعداد IframeID و Integration ID في لوحة المشرف قبل إنشاء جلسة الدفع',
         });
       }
@@ -2046,7 +2142,13 @@ async function startServer() {
       const vaulted =
         externalWalletVault.get(JAWWALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
       if (!vaulted?.apiEndpoint || !vaulted?.apiKey) {
+        const missingFields: string[] = [];
+        if (!vaulted?.apiEndpoint) missingFields.push('JAWWALPAY_API_URL');
+        if (!vaulted?.apiKey) missingFields.push('JAWWALPAY_API_KEY');
         return res.status(503).json({
+          ok: false,
+          errorCode: 'JAWWALPAY_MISSING_CONFIG',
+          missingFields,
           error: 'بوابة جوال بي MPAY غير مهيأة برابط HTTPS معتمد ومفتاح API على الخادم بعد',
         });
       }
@@ -2267,6 +2369,7 @@ async function startServer() {
         jawwalFirebaseRuntimeRef.updatedAt = secretCfg.updatedAt;
       }
       externalWalletVault.set(railId, secretCfg);
+      saveRailNonSecretMeta(secretCfg);
       setVaultSecret({
         entryId: railId,
         category: 'WALLET_RAIL',
@@ -2276,6 +2379,7 @@ async function startServer() {
           ...(secretCfg.hmacSecret ? { hmacSecret: secretCfg.hmacSecret } : {}),
           ...(secretCfg.palpayUserToken ? { userToken: secretCfg.palpayUserToken } : {}),
           ...(secretCfg.mpayRootsToken ? { rootsToken: secretCfg.mpayRootsToken } : {}),
+          ...(secretCfg.firebaseApiKey ? { firebaseApiKey: secretCfg.firebaseApiKey } : {}),
         },
       });
 
@@ -2345,10 +2449,20 @@ async function startServer() {
           ? ''
           : PALPAY_DEFAULT_BASE_URL);
       if (!effectiveEndpoint || !vaulted?.apiKey) {
-        return res.status(400).json({
+        const missingFields: string[] = isJawwal
+          ? [
+              ...(!effectiveEndpoint ? ['JAWWALPAY_API_URL (رابط HTTPS الرسمي لبوابة MPAY)'] : []),
+              ...(!vaulted?.apiKey ? ['JAWWALPAY_API_KEY (مفتاح API الرسمي)'] : []),
+            ]
+          : ['PALPAY_API_KEY / AuthToken (أو X-PALPAY-UserToken)'];
+        return res.status(503).json({
+          ok: false,
+          verified: false,
+          errorCode: isJawwal ? 'JAWWALPAY_MISSING_CONFIG' : 'PALPAY_MISSING_CREDENTIALS',
+          missingFields,
           error: isJawwal
-            ? 'بوابة محفظة جوال بي (Jawwal Pay API) غير مهيأة برابط رسمي ومفتاح API على الخادم بعد'
-            : 'بوابة محفظة بال بي (PalPay API) غير مهيأة بمفتاح AuthToken / API Key على الخادم بعد',
+            ? 'بوابة محفظة جوال بي (Jawwal Pay API) غير مهيأة برابط رسمي ومفتاح API على الخادم بعد. الملفات المتوفرة تحتوي على إحداثيات Firebase وقوالب MPAY فقط دون رابط أو مفتاح API حي؛ يلزم إدخالهما في مركز التكاملات بلوحة الإدارة.'
+            : 'بوابة محفظة بال بي (PalPay API) غير مهيأة بمفتاح AuthToken / API Key على الخادم بعد. الملفات المتوفرة تحتوي على رابط mahfazatim2.palpay.ps والمسارات فقط دون مفتاح AuthToken؛ يلزم إدخاله في مركز التكاملات أو تكامل PalPay بلوحة الإدارة.',
         });
       }
 
@@ -2523,14 +2637,22 @@ async function startServer() {
       const vaulted = externalWalletVault.get(railId) || hydrateExternalRailFromEnvOrRequest(railId);
       const effectiveEndpoint = vaulted?.apiEndpoint || (typeof apiEndpoint === 'string' ? apiEndpoint.trim() : '');
       if (!effectiveEndpoint || !vaulted?.apiKey) {
+        const missingFields: string[] = isJawwal
+          ? [
+              ...(!effectiveEndpoint ? ['JAWWALPAY_API_URL (رابط HTTPS الرسمي لبوابة MPAY)'] : []),
+              ...(!vaulted?.apiKey ? ['JAWWALPAY_API_KEY (مفتاح API الرسمي)'] : []),
+            ]
+          : ['PALPAY_API_KEY / AuthToken (أو X-PALPAY-UserToken)'];
         return res.status(503).json({
           accepted: false,
-          httpStatus: 0,
+          httpStatus: 503,
           latencyMs: 0,
           externalTxId: '',
+          errorCode: isJawwal ? 'JAWWALPAY_MISSING_CONFIG' : 'PALPAY_MISSING_CREDENTIALS',
+          missingFields,
           error: isJawwal
-            ? 'بوابة محفظة جوال بي (Jawwal Pay API) غير مربوطة بمفتاح API ورابط HTTPS معتمد على الخادم بعد.'
-            : 'بوابة محفظة بال بي (PalPay API) غير مربوطة بمفتاح API ورابط HTTPS على الخادم بعد.',
+            ? 'بوابة محفظة جوال بي (Jawwal Pay API) غير مربوطة بمفتاح API ورابط HTTPS معتمد على الخادم بعد. يرجى إدخالهما في مركز التكاملات بلوحة الإدارة.'
+            : 'بوابة محفظة بال بي (PalPay API) غير مربوطة بمفتاح AuthToken / API Key على الخادم بعد. يرجى إدخال المفتاح في مركز التكاملات أو تكامل PalPay بلوحة الإدارة.',
         });
       }
 
@@ -3217,6 +3339,7 @@ async function startServer() {
             updatedAt: updated.updatedAt,
           };
           externalWalletVault.set(PALPAY_RAIL_ID, syncedCfg);
+          saveRailNonSecretMeta(syncedCfg);
           setVaultSecret({
             entryId: PALPAY_RAIL_ID,
             category: 'WALLET_RAIL',
@@ -3534,6 +3657,48 @@ async function startServer() {
         error: err instanceof Error ? err.message : 'تعذر تنفيذ التسوية المالية مع PalPay',
       });
     }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 8. Unified Provider Readiness Guard & AL RUKN WALLET Partner API (/api/v1)
+  // ---------------------------------------------------------------------------
+  const partnerApiEngine = createRuknPartnerApiEngine();
+  app.use('/api/v1', partnerApiEngine.createPartnerPublicRouter());
+  app.use('/api/partner-api', partnerApiEngine.createAdminManagementRouter(requireAdmin));
+
+  app.get('/api/external-wallets/readiness', requireAuth, (_req, res) => {
+    const palpayVault = externalWalletVault.get(PALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(PALPAY_RAIL_ID);
+    const jawwalVault = externalWalletVault.get(JAWWALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
+
+    const palpay = validateProviderConfig('PALPAY', {
+      enabled: Boolean(palpayVault?.apiEndpoint || palpayVault?.apiKey),
+      baseUrl: palpayVault?.apiEndpoint || '',
+      apiKey: palpayVault?.apiKey || '',
+      userToken: palpayVault?.palpayUserToken || palpayVault?.apiKey || '',
+    });
+    const jawwalpay = validateProviderConfig('JAWWALPAY', {
+      enabled: Boolean(jawwalVault?.apiEndpoint || jawwalVault?.apiKey),
+      baseUrl: jawwalVault?.apiEndpoint || '',
+      apiKey: jawwalVault?.apiKey || '',
+      merchantId: jawwalVault?.merchantId || '',
+      mpayRootsToken: jawwalVault?.mpayRootsToken || '',
+    });
+    const ruknApi = {
+      provider: 'RUKN_WALLET',
+      ready: true,
+      state: 'READY',
+      missingFields: [] as string[],
+      reasonAr: 'واجهة شركاء AL RUKN WALLET API (/api/v1/*) مفعلة وجاهزة',
+    };
+    return res.json({
+      ok: true,
+      providers: {
+        PALPAY: palpay,
+        JAWWALPAY: jawwalpay,
+        RUKN_WALLET: ruknApi,
+      },
+      checkedAtIso: new Date().toISOString(),
+    });
   });
 
   // ---------------------------------------------------------------------------

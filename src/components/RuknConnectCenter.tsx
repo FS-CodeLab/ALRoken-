@@ -31,9 +31,12 @@ interface VaultMetadataItem {
   entryId: string;
   category: string;
   label: string;
-  keysPresent: string[];
-  fingerprintSha256: string;
-  updatedAtIso: string;
+  keysPresent?: string[];
+  secretKeyNames?: string[];
+  fingerprintSha256?: string;
+  rotatedCount?: number;
+  updatedAtIso?: string;
+  updatedAt?: string;
   expiresAtIso?: string;
 }
 
@@ -1349,15 +1352,25 @@ export const RuknConnectCenter: React.FC<RuknConnectCenterProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#172C46]/10 dark:divide-white/10 font-mono-tabular">
-                    {vaultInventory.map((v) => (
-                      <tr key={v.entryId}>
-                        <td className="py-2 px-2 font-bold">{v.entryId}</td>
-                        <td className="py-2 px-2">{v.category}</td>
-                        <td className="py-2 px-2 font-sans">{v.label}</td>
-                        <td className="py-2 px-2">{v.keysPresent.join(', ')}</td>
-                        <td className="py-2 px-2 text-[#C6A66B]">{v.fingerprintSha256}</td>
-                      </tr>
-                    ))}
+                    {vaultInventory.map((v) => {
+                      const keyList = Array.isArray(v.keysPresent)
+                        ? v.keysPresent
+                        : Array.isArray(v.secretKeyNames)
+                        ? v.secretKeyNames
+                        : [];
+                      const sealLabel =
+                        v.fingerprintSha256 ||
+                        `AES-256-GCM${typeof v.rotatedCount === 'number' ? ` · v${v.rotatedCount}` : ''}`;
+                      return (
+                        <tr key={v.entryId}>
+                          <td className="py-2 px-2 font-bold">{v.entryId}</td>
+                          <td className="py-2 px-2">{v.category}</td>
+                          <td className="py-2 px-2 font-sans">{v.label}</td>
+                          <td className="py-2 px-2">{keyList.join(', ') || '—'}</td>
+                          <td className="py-2 px-2 text-[#C6A66B]">{sealLabel}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

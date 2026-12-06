@@ -115,6 +115,7 @@ import { RuknConnectCenter } from './RuknConnectCenter';
 import { AdminSecurityMonitoringPanel } from './AdminSecurityMonitoringPanel';
 import { AdminReportsCenter } from './AdminReportsCenter';
 import { PalPayWalletModule } from './PalPayWalletModule';
+import { RuknPartnerApiConsole } from './RuknPartnerApiConsole';
 
 type AdminSection =
   | 'overview'
@@ -128,6 +129,7 @@ type AdminSection =
   | 'merchants_agents'
   | 'sms_templates'
   | 'integrations'
+  | 'partner_api'
   | 'palpay_integration'
   | 'reports'
   | 'security_monitoring'
@@ -1549,6 +1551,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
     { id: 'merchants_agents', label: 'التجار والوكلاء', icon: Store },
     { id: 'sms_templates', label: 'إدارة قوالب الرسائل', icon: MessageSquare },
     { id: 'integrations', label: 'RUKN CONNECT للتكاملات', icon: Plug },
+    { id: 'partner_api', label: 'إدارة API والتكاملات', icon: KeyRound },
     { id: 'palpay_integration', label: 'PalPay Wallet Integration', icon: WalletIcon },
     { id: 'reports', label: 'مركز التقارير والتسويات', icon: Scale },
     { id: 'security_monitoring', label: 'الأمان والنسخ والمراقبة', icon: ShieldAlert },
@@ -4040,6 +4043,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
               adminUid={adminUid}
               adminEmail={adminEmail}
               wallets={wallets}
+              onNotice={setNotice}
+            />
+          )}
+
+          {/* 8c. AL RUKN WALLET PARTNER API MANAGEMENT CONSOLE */}
+          {section === 'partner_api' && (
+            <RuknPartnerApiConsole
+              adminUid={adminUid}
+              adminEmail={adminEmail}
               onNotice={setNotice}
             />
           )}

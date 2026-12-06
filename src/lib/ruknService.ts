@@ -55,7 +55,7 @@ import {
   resolveTemplateForOperation,
 } from './smsTemplateEngine';
 import { OperationType, auth, db, getAuthHeaders, handleFirestoreError } from './firebase';
-import { parseApiJson } from './httpClient';
+import { ApiHttpError, createApiHttpErrorFromPayload, parseApiJson } from './httpClient';
 
 export type { SmsTemplateOperationType, SmsDeliveryLifecycleStatus, SmsTemplateVariables };
 export {
@@ -4403,7 +4403,8 @@ export async function verifyExternalWalletRecipientViaApi(params: {
     throw new Error('الربط الخارجي متاح فقط لمحفظة بال بي وجوال بي عبر API');
   }
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/external-wallets/verify-recipient', {
+  const endpoint = '/api/external-wallets/verify-recipient';
+  const res = await fetch(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -4419,9 +4420,14 @@ export async function verifyExternalWalletRecipientViaApi(params: {
       ...(params.useSwitch !== undefined ? { useSwitch: params.useSwitch } : {}),
     }),
   });
-  const data = await parseApiJson(res, `تعذر التحقق من الحساب (${params.rail.walletName})`);
+  const data = await parseApiJson(res, `تعذر التحقق من الحساب (${params.rail.walletName})`, endpoint);
   if (!res.ok || !data.verified) {
-    throw new Error(data.error || `تعذر التحقق من الحساب (${params.rail.walletName})`);
+    throw createApiHttpErrorFromPayload(
+      res,
+      data,
+      `تعذر التحقق من الحساب (${params.rail.walletName})`,
+      endpoint
+    );
   }
   return data;
 }
@@ -4503,13 +4509,14 @@ export async function fetchExternalVaultStatus(): Promise<{
   rails?: Record<string, { mpayWorkflow?: string }>;
 }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/external-wallets/vault-status', {
+  const endpoint = '/api/external-wallets/vault-status';
+  const res = await fetch(endpoint, {
     method: 'GET',
     headers,
   });
-  const data = await parseApiJson(res, 'تعذر قراءة حالة خزنة الربط على الخادم');
+  const data = await parseApiJson(res, 'تعذر قراءة حالة خزنة الربط على الخادم', endpoint);
   if (!res.ok) {
-    throw new Error(data.error || 'تعذر قراءة حالة خزنة الربط على الخادم');
+    throw createApiHttpErrorFromPayload(res, data, 'تعذر قراءة حالة خزنة الربط على الخادم', endpoint);
   }
   return data;
 }
@@ -4614,19 +4621,27 @@ export async function createAcceptanceIframeCheckoutSession(params: {
   pathTemplate: string;
   httpStatus: number;
   latencyMs: number;
+  endpoint?: string;
+  errorCode?: string;
+  missingFields?: string[];
   error?: string;
 }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/jawwalpay/acceptance-session', {
+  const endpoint = '/api/jawwalpay/acceptance-session';
+  const res = await fetch(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify(params),
   });
-  const data = await parseApiJson(res, 'تعذر إنشاء جلسة الدفع عبر Iframe');
+  const data = await parseApiJson(res, 'تعذر إنشاء جلسة الدفع عبر Iframe', endpoint);
   if (!res.ok && !data.pathTemplate) {
-    throw new Error(data.error || 'تعذر إنشاء جلسة الدفع عبر Iframe');
+    throw createApiHttpErrorFromPayload(res, data, 'تعذر إنشاء جلسة الدفع عبر Iframe', endpoint);
   }
-  return data;
+  return {
+    ...data,
+    httpStatus: Number.isFinite(Number(data?.httpStatus)) ? Number(data.httpStatus) : res.status,
+    endpoint,
+  };
 }
 
 export async function invokeJawwalMpayOperation(params: {
@@ -4683,6 +4698,11 @@ export async function executeDirectExternalApiTransfer(params: {
   httpStatus: number;
   latencyMs: number;
   totalDebitMinor: number;
+  endpoint?: string;
+  errorCode?: string;
+  errorCategory?: string;
+  missingFields?: string[];
+  rawSnippet?: string;
   error?: string;
 }> {
   if (params.rail.railId !== 'rail_palpay' && params.rail.railId !== 'rail_jawwalpay') {
@@ -4800,7 +4820,18 @@ export async function executeDirectExternalApiTransfer(params: {
   }
 
   // PHASE 2: Direct Server-to-Server HTTPS API Dispatch
-  let dispatchResult = {
+  const dispatchEndpoint = '/api/external-wallets/dispatch';
+  let dispatchResult: {
+    accepted: boolean;
+    httpStatus: number;
+    latencyMs: number;
+    externalTxId: string;
+    error: string;
+    errorCode?: string;
+    errorCategory?: string;
+    missingFields?: string[];
+    rawSnippet?: string;
+  } = {
     accepted: false,
     httpStatus: 0,
     latencyMs: 0,
@@ -4810,7 +4841,7 @@ export async function executeDirectExternalApiTransfer(params: {
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch('/api/external-wallets/dispatch', {
+    const res = await fetch(dispatchEndpoint, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -4832,18 +4863,41 @@ export async function executeDirectExternalApiTransfer(params: {
         note: cleanNote,
       }),
     });
-    const json = await parseApiJson(res, 'تعذر إرسال طلب التحويل الخارجي');
+    const json = await parseApiJson(res, 'تعذر إرسال طلب التحويل الخارجي', dispatchEndpoint);
     dispatchResult = {
       accepted: Boolean(json?.accepted),
-      httpStatus: Number.isFinite(Number(json?.httpStatus)) ? Math.max(0, Math.trunc(Number(json.httpStatus))) : res.status,
+      httpStatus:
+        Number.isFinite(Number(json?.httpStatus)) && Number(json?.httpStatus) > 0
+          ? Math.trunc(Number(json.httpStatus))
+          : res.status,
       latencyMs: Number.isFinite(Number(json?.latencyMs)) ? Math.max(0, Math.trunc(Number(json.latencyMs))) : 0,
       externalTxId: String(json?.externalTxId || '').slice(0, 128),
-      error: String(json?.error || (!res.ok ? `HTTP ${res.status}` : '')).slice(0, 300),
+      error: String(json?.error || (!res.ok ? `HTTP ${res.status}` : '')).slice(0, 500),
+      errorCode: typeof json?.errorCode === 'string' ? json.errorCode : undefined,
+      errorCategory: typeof json?.errorCategory === 'string' ? json.errorCategory : undefined,
+      missingFields: Array.isArray(json?.missingFields)
+        ? json.missingFields.map((x: unknown) => String(x)).filter(Boolean)
+        : undefined,
     };
   } catch (networkErr) {
-    dispatchResult.error = (
-      networkErr instanceof Error ? networkErr.message : 'انقطع الاتصال أثناء إرسال طلب التحويل الخارجي'
-    ).slice(0, 300);
+    if (networkErr instanceof ApiHttpError) {
+      dispatchResult = {
+        accepted: false,
+        httpStatus: networkErr.status,
+        latencyMs: networkErr.latencyMs ?? 0,
+        externalTxId: '',
+        error: networkErr.message.slice(0, 500),
+        errorCode: networkErr.errorCode,
+        errorCategory: networkErr.errorCategory,
+        missingFields: networkErr.missingFields,
+        rawSnippet: networkErr.rawSnippet,
+      };
+    } else {
+      dispatchResult.error = (
+        networkErr instanceof Error ? networkErr.message : 'انقطع الاتصال أثناء إرسال طلب التحويل الخارجي'
+      ).slice(0, 500);
+      dispatchResult.errorCode = networkErr instanceof Error && networkErr.name === 'TypeError' ? 'NETWORK_FETCH_FAILED' : undefined;
+    }
   }
 
   // PHASE 3: Atomic Settlement OR Atomic Auto-Refund
@@ -4979,7 +5033,16 @@ export async function executeDirectExternalApiTransfer(params: {
     httpStatus: dispatchResult.httpStatus,
     latencyMs: dispatchResult.latencyMs,
     totalDebitMinor,
-    error: dispatchResult.accepted ? undefined : dispatchResult.error,
+    endpoint: dispatchEndpoint,
+    ...(dispatchResult.accepted
+      ? {}
+      : {
+          error: dispatchResult.error,
+          errorCode: dispatchResult.errorCode,
+          errorCategory: dispatchResult.errorCategory,
+          missingFields: dispatchResult.missingFields,
+          rawSnippet: dispatchResult.rawSnippet,
+        }),
   };
 }
 

@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   ChevronDown,
+  Coins,
   Lock,
   MessageCircle,
   ShieldCheck,
   Store,
   Wallet,
 } from 'lucide-react';
+import { PremiumButton, PremiumCard, PremiumModal, StatusBadge } from './ui/RuknDesignSystem';
 
 interface CorporateWebsiteProps {
   onLaunchCitizen: () => void;
@@ -26,6 +29,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
+  const isAr = lang === 'ar';
 
   const faqs = [
     {
@@ -56,66 +60,79 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
     { range: 'أكثر من 3,000.00 ₪', fee: 'مبلغ ثابت يعتمده المدير العام' },
   ];
 
+  const currencies = [
+    { code: 'ILS', name: isAr ? 'الشيكل الجديد' : 'Israeli Shekel', symbol: '₪', precision: '2 خانات' },
+    { code: 'USD', name: isAr ? 'الدولار الأمريكي' : 'US Dollar', symbol: '$', precision: '2 خانات' },
+    { code: 'JOD', name: isAr ? 'الدينار الأردني' : 'Jordanian Dinar', symbol: 'د.أ', precision: '3 خانات' },
+  ];
+
   return (
-    <div className="space-y-20 pb-16">
-      {/* HERO SECTION */}
-      <section className="max-w-7xl mx-auto px-4 md:px-6 pt-8 md:pt-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-7 bg-[#172C46] text-white rounded-3xl p-8 md:p-12 flex flex-col justify-between border border-[#C6A66B]/25">
+    <div className="space-y-16 sm:space-y-20 pb-16">
+      {/* LUXURY HERO SECTION */}
+      <section className="max-w-7xl mx-auto px-4 md:px-6 pt-6 md:pt-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+          <PremiumCard tone="navy" padding="lg" className="lg:col-span-7 flex flex-col justify-between p-7 sm:p-10 md:p-12">
             <div>
-              <div className="text-xs font-semibold text-[#C6A66B] mb-4 tracking-wide">
-                RUKN WALLET 2026 · المنظومة المالية الرقمية المتكاملة
+              <div className="flex items-center gap-2.5 mb-4 flex-wrap">
+                <StatusBadge tone="gold" label="AL RUKN WALLET · 2026" />
+                <StatusBadge tone="success" label={isAr ? 'بنية مصرفية مؤمنة' : 'Secured FinTech'} />
               </div>
               <h1
-                className="text-3xl md:text-5xl font-bold leading-tight text-white mb-5"
+                className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight text-white mb-5 font-tajawal"
                 style={{ textWrap: 'balance' }}
               >
-                {lang === 'ar'
-                  ? 'بنية مالية رقمية موثوقة للأفراد والمؤسسات وبرامج المساعدات'
-                  : 'Trusted Digital Financial Infrastructure for Citizens, Enterprises & Aid'}
+                {isAr
+                  ? 'محفظتك الرقمية... عالم مالي أكثر سهولة'
+                  : 'Your Digital Wallet... A Simpler Financial World'}
               </h1>
-              <p className="text-sm md:text-base text-slate-200 leading-relaxed max-w-2xl mb-8">
-                محفظة الركن تجمع بين حسابات المواطنين متعددة العملات (ILS, USD, JOD)، ومحرك التحويلات والرسوم الشفاف، ونظام التوثيق KYC، ودفتر الأستاذ المحاسبي المزدوج في منصة مركزية واحدة.
+              <p className="text-sm sm:text-base text-white/80 leading-relaxed max-w-2xl mb-8">
+                {isAr
+                  ? 'منظومة الركن المالية تجمع بين المحفظة متعددة العملات (ILS, USD, JOD)، والتحويلات الفورية الآمنة، وبرامج المساعدات، ودفتر الأستاذ المحاسبي المزدوج في تجربة موحدة عالية الاعتمادية.'
+                  : 'AL RUKN WALLET unites multi-currency accounts (ILS, USD, JOD), instant verified transfers, aid disbursements, and double-entry ledger governance in one secure platform.'}
               </p>
             </div>
 
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-3">
-                <button
+                <PremiumButton
+                  variant="gold"
+                  size="lg"
                   onClick={onLaunchCitizen}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#C6A66B] text-[#172C46] text-sm font-bold hover:bg-[#b59457] transition-colors whitespace-nowrap"
+                  icon={isAr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
                 >
-                  {isAuthenticated ? 'فتح محفظة المواطن' : 'ابدأ وافتح محفظتك الآن'}
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
+                  {isAuthenticated
+                    ? isAr
+                      ? 'فتح محفظة المواطن'
+                      : 'Open Citizen Wallet'
+                    : isAr
+                    ? 'ابدأ وافتح محفظتك الآن'
+                    : 'Start & Open Wallet'}
+                </PremiumButton>
                 {isAdmin && (
-                  <button
-                    onClick={onLaunchAdmin}
-                    className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 text-white text-sm font-semibold hover:bg-white/15 transition-colors whitespace-nowrap"
-                  >
-                    بوابة الإدارة والمدير العام
-                  </button>
+                  <PremiumButton variant="outline" size="lg" className="text-white border-white/25 hover:bg-white/10" onClick={onLaunchAdmin}>
+                    {isAr ? 'بوابة الإدارة والمدير العام' : 'Admin Portal'}
+                  </PremiumButton>
                 )}
               </div>
 
               <div className="grid grid-cols-3 gap-4 pt-6 border-t border-white/10 text-xs">
                 <div>
-                  <div className="font-bold text-lg font-mono-tabular text-[#C6A66B]">0.00 ₪</div>
-                  <div className="text-slate-300">رسوم السحب النقدي للمواطن</div>
+                  <div className="font-extrabold text-lg font-mono-tabular text-[#D8BD82]">0.00 ₪</div>
+                  <div className="text-white/70">{isAr ? 'رسوم السحب النقدي للمواطن' : 'Citizen Cashout Fee'}</div>
                 </div>
                 <div>
-                  <div className="font-bold text-lg font-mono-tabular text-white">ILS · USD · JOD</div>
-                  <div className="text-slate-300">محافظ مستقلة بكل عملة</div>
+                  <div className="font-extrabold text-lg font-mono-tabular text-white">ILS · USD · JOD</div>
+                  <div className="text-white/70">{isAr ? 'فصل دقيق بكل عملة' : 'Isolated Currency Ledgers'}</div>
                 </div>
                 <div>
-                  <div className="font-bold text-lg font-mono-tabular text-white">Double-Entry</div>
-                  <div className="text-slate-300">دفتر أستاذ محاسبي متوازن</div>
+                  <div className="font-extrabold text-lg font-mono-tabular text-white">AES-256</div>
+                  <div className="text-white/70">{isAr ? 'حماية خزنة الأسرار والهوية' : 'Secret Vault & KYC'}</div>
                 </div>
               </div>
             </div>
-          </div>
+          </PremiumCard>
 
-          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-[#172C46]/10 dark:border-white/10 bg-[#172C46] min-h-[320px]">
+          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-[#C6A66B]/25 bg-[#0F1E32] min-h-[320px] shadow-xl">
             <img
               src="/src/assets/images/rukn_hero_vault_1796218108015.jpg"
               alt="التصميم المعماري الفاخر لمنظومة الركن المالية"
@@ -127,13 +144,15 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
       </section>
 
       {/* CORE CAPABILITIES */}
-      <section id="services" className="max-w-7xl mx-auto px-4 md:px-6 space-y-10">
+      <section id="services" className="max-w-7xl mx-auto px-4 md:px-6 space-y-8">
         <div className="max-w-2xl">
-          <h2 className="text-2xl md:text-3xl font-bold text-[#172C46] dark:text-white mb-3">
-            منظومة متكاملة من الصفر حتى التسوية النهائية
+          <h2 className="text-2xl md:text-3xl font-extrabold text-[#172C46] dark:text-[#F8F7F3] mb-2.5 font-tajawal">
+            {isAr ? 'منظومة متكاملة من الصفر حتى التسوية النهائية' : 'End-to-End Financial Ecosystem'}
           </h2>
-          <p className="text-sm text-[#172C46]/70 dark:text-slate-300 leading-relaxed">
-            تربط RUKN WALLET تطبيق المواطن، لوحة الإدارة، حساب الشركة، وشبكة التجار والوكلاء بمحرك مالي وقاعدة بيانات مركزية واحدة.
+          <p className="text-sm text-[#718096] dark:text-[#CBD5E1] leading-relaxed">
+            {isAr
+              ? 'تربط RUKN WALLET تطبيق المواطن، لوحة الإدارة، حساب الشركة، وشبكة التجار والوكلاء وواجهة الشركاء API بمحرك مالي وقاعدة بيانات مركزية واحدة.'
+              : 'Connecting Citizen Wallet, Executive Admin Portal, Merchant Network, and Partner APIs over one auditable double-entry ledger.'}
           </p>
         </div>
 
@@ -141,51 +160,82 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
           {[
             {
               num: '01',
-              title: 'محافظ متعددة العملات',
-              desc: 'أرصدة منفصلة للشيكل والدولار والدينار مع فصل المتاح والمحجوز والمقيد والمعلق.',
+              title: isAr ? 'محافظ متعددة العملات' : 'Multi-Currency Wallets',
+              desc: isAr
+                ? 'أرصدة منفصلة للشيكل والدولار والدينار مع فصل المتاح والمحجوز والمقيد والمعلق.'
+                : 'Separate ILS, USD & JOD wallets with strict available, pending & reserved isolation.',
               icon: Wallet,
             },
             {
               num: '02',
-              title: 'توثيق KYC واستعادة الدخول',
-              desc: 'مراجعة مستندات الهوية، OTP عبر SMS بصيغة E.164، ومركز استعادة محمي بالتدقيق.',
+              title: isAr ? 'توثيق KYC واستعادة الدخول' : 'KYC & Recovery Guard',
+              desc: isAr
+                ? 'مراجعة مستندات الهوية، OTP عبر SMS بصيغة E.164، ومركز استعادة محمي بالتدقيق.'
+                : 'Identity verification, E.164 SMS OTP, and audited recovery workflows.',
               icon: ShieldCheck,
             },
             {
               num: '03',
-              title: 'محرك المساعدات والتمويل',
-              desc: 'فصل كامل بين أموال الشركة والمساعدات مع سياسات صرف حرة ومقيدة وسلسلة تتبع أصلية.',
+              title: isAr ? 'محرك المساعدات والتمويل' : 'Aid & Grants Engine',
+              desc: isAr
+                ? 'فصل كامل بين أموال الشركة والمساعدات مع سياسات صرف حرة ومقيدة وسلسلة تتبع أصلية.'
+                : 'Isolated aid grants with donor tracking and policy enforcement.',
               icon: Lock,
             },
             {
               num: '04',
-              title: 'شبكة التجار والوكلاء',
-              desc: 'سحب نقدي مجاني (0.00 ₪) عبر الوكلاء المعتمدين مع فحص السيولة والتسوية الفورية.',
+              title: isAr ? 'شبكة التجار والوكلاء' : 'Merchants & Cash Agents',
+              desc: isAr
+                ? 'سحب نقدي مجاني (0.00 ₪) عبر الوكلاء المعتمدين مع فحص السيولة والتسوية الفورية.'
+                : 'Free 0.00 ILS cash withdrawals at verified agents with instant ledger settlement.',
               icon: Store,
             },
           ].map((item) => {
             const Icon = item.icon;
             return (
-              <div
-                key={item.num}
-                className="bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-6 space-y-3"
-              >
+              <PremiumCard key={item.num} padding="md" className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold font-mono-tabular text-[#C6A66B]">{item.num}.</span>
-                  <Icon className="w-5 h-5 text-[#172C46] dark:text-[#C6A66B]" />
+                  <div className="w-9 h-9 rounded-xl bg-[#172C46]/8 dark:bg-[#C6A66B]/15 text-[#172C46] dark:text-[#D8BD82] flex items-center justify-center">
+                    <Icon className="w-4 h-4" />
+                  </div>
                 </div>
-                <h3 className="text-base font-bold text-[#172C46] dark:text-white">{item.title}</h3>
-                <p className="text-xs text-[#172C46]/70 dark:text-slate-300 leading-relaxed">{item.desc}</p>
-              </div>
+                <h3 className="text-base font-extrabold">{item.title}</h3>
+                <p className="text-xs text-[#718096] dark:text-[#CBD5E1] leading-relaxed">{item.desc}</p>
+              </PremiumCard>
             );
           })}
+        </div>
+      </section>
+
+      {/* SUPPORTED CURRENCIES */}
+      <section className="max-w-7xl mx-auto px-4 md:px-6 space-y-6">
+        <div className="flex items-center gap-2.5">
+          <Coins className="w-5 h-5 text-[#C6A66B]" />
+          <h2 className="text-xl sm:text-2xl font-extrabold font-tajawal">
+            {isAr ? 'العملات المعتمدة داخل المحفظة' : 'Supported Wallet Currencies'}
+          </h2>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {currencies.map((c) => (
+            <PremiumCard key={c.code} tone="subtle" padding="md" className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-[#C6A66B]">{c.code}</p>
+                <h3 className="text-base font-extrabold mt-0.5">{c.name}</h3>
+                <p className="text-xs text-[#718096] dark:text-[#94A3B8] mt-1">الدقة المحاسبية: {c.precision}</p>
+              </div>
+              <div className="w-12 h-12 rounded-2xl bg-[#172C46] text-[#D8BD82] flex items-center justify-center font-extrabold text-lg font-mono-tabular">
+                {c.symbol}
+              </div>
+            </PremiumCard>
+          ))}
         </div>
       </section>
 
       {/* FEE SCHEDULE & CARD SHOWCASE */}
       <section id="fees" className="max-w-7xl mx-auto px-4 md:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-[#172C46]/10 dark:border-white/10 bg-[#F8F7F3] dark:bg-[#122238]">
+          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-[#C6A66B]/25 bg-[#0F1E32] shadow-lg">
             <img
               src="/src/assets/images/rukn_card_showcase_1796218108163.jpg"
               alt="بطاقة الركن الرقمية"
@@ -194,53 +244,51 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
             />
           </div>
 
-          <div className="lg:col-span-7 bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-3xl p-6 md:p-8 flex flex-col justify-between">
+          <PremiumCard padding="lg" className="lg:col-span-7 flex flex-col justify-between">
             <div>
-              <h2 className="text-xl md:text-2xl font-bold text-[#172C46] dark:text-white mb-2">
+              <h2 className="text-xl md:text-2xl font-extrabold mb-2 font-tajawal">
                 تعرفة التحويل المعتمدة (نمط EXTRA)
               </h2>
-              <p className="text-xs text-[#172C46]/65 dark:text-slate-400 mb-5">
+              <p className="text-xs text-[#718096] dark:text-[#94A3B8] mb-5">
                 تضاف العمولة فوق مبلغ التحويل ليصل المبلغ كاملاً إلى المستفيد دون أي اقتطاع. المبالغ الأقل من 1 ₪ غير مفعلة.
               </p>
 
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="border-b border-[#172C46]/15 dark:border-white/15 text-xs text-[#172C46]/60 dark:text-slate-400 text-right">
+                  <tr className="border-b border-[#E2DFD5] dark:border-[#C6A66B]/20 text-xs text-[#718096] dark:text-[#94A3B8] text-right">
                     <th className="py-2.5">شريحة مبلغ التحويل (ILS)</th>
                     <th className="py-2.5 text-left">العمولة المضافة</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#172C46]/10 dark:divide-white/10 font-mono-tabular">
+                <tbody className="divide-y divide-[#E2DFD5] dark:divide-[#C6A66B]/15 font-mono-tabular">
                   {feeTiers.map((row, i) => (
                     <tr key={i}>
                       <td className="py-2.5 font-medium">{row.range}</td>
-                      <td className="py-2.5 text-left font-bold text-[#172C46] dark:text-[#C6A66B]">{row.fee}</td>
+                      <td className="py-2.5 text-left font-bold text-[#172C46] dark:text-[#D8BD82]">{row.fee}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            <div className="mt-5 pt-4 border-t border-[#172C46]/10 dark:border-white/10 text-xs text-[#172C46]/70 dark:text-slate-300 flex flex-wrap justify-between gap-2">
+            <div className="mt-5 pt-4 border-t border-[#E2DFD5] dark:border-[#C6A66B]/15 text-xs text-[#718096] dark:text-[#CBD5E1] flex flex-wrap justify-between gap-2">
               <span>اشتراك خدمة رسائل SMS الشهري: 5.00 ₪ (بموافقة العميل)</span>
-              <span className="font-bold text-emerald-700 dark:text-emerald-400">السحب النقدي عبر الوكلاء: 0.00 ₪</span>
+              <span className="font-bold text-[#16865D] dark:text-[#4ED29F]">السحب النقدي عبر الوكلاء: 0.00 ₪</span>
             </div>
-          </div>
+          </PremiumCard>
         </div>
       </section>
 
       {/* FAQ & WHATSAPP SUPPORT */}
       <section id="support" className="max-w-7xl mx-auto px-4 md:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-7 space-y-3">
-          <h2 className="text-2xl font-bold text-[#172C46] dark:text-white mb-4">الأسئلة الشائعة</h2>
+          <h2 className="text-2xl font-extrabold mb-4 font-tajawal">الأسئلة الشائعة</h2>
           {faqs.map((item, idx) => (
-            <div
-              key={idx}
-              className="bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl overflow-hidden"
-            >
+            <PremiumCard key={idx} padding="none" className="overflow-hidden">
               <button
+                type="button"
                 onClick={() => setOpenFaq(openFaq === idx ? null : idx)}
-                className="w-full px-5 py-4 flex items-center justify-between text-right text-sm font-bold text-[#172C46] dark:text-white"
+                className="w-full px-5 py-4 flex items-center justify-between text-right text-sm font-bold"
               >
                 <span>{item.q}</span>
                 <ChevronDown
@@ -248,23 +296,23 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
                 />
               </button>
               {openFaq === idx && (
-                <div className="px-5 pb-4 text-xs text-[#172C46]/75 dark:text-slate-300 leading-relaxed border-t border-[#172C46]/5 dark:border-white/5 pt-3">
+                <div className="px-5 pb-4 text-xs text-[#718096] dark:text-[#CBD5E1] leading-relaxed border-t border-[#E2DFD5] dark:border-[#C6A66B]/15 pt-3">
                   {item.a}
                 </div>
               )}
-            </div>
+            </PremiumCard>
           ))}
         </div>
 
-        <div className="lg:col-span-5 bg-[#172C46] text-white rounded-3xl p-8 flex flex-col justify-between border border-[#C6A66B]/30">
+        <PremiumCard tone="navy" padding="lg" className="lg:col-span-5 flex flex-col justify-between">
           <div className="space-y-4">
-            <h3 className="text-xl font-bold">مركز التواصل والدعم الرسمي</h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <h3 className="text-xl font-extrabold font-tajawal">مركز التواصل والدعم الرسمي</h3>
+            <p className="text-sm text-white/80 leading-relaxed">
               فريق الدعم الفني واستعادة الوصول متاح لمساعدة المواطنين والتجار والوكلاء على مدار الأسبوع.
             </p>
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 font-mono-tabular">
-              <div className="text-xs text-[#C6A66B] mb-1">رقم الواتساب الرسمي المعتمد</div>
-              <div className="text-2xl font-bold tracking-wider" dir="ltr">
+            <div className="p-4 rounded-2xl bg-white/8 border border-white/12 font-mono-tabular">
+              <div className="text-xs text-[#D8BD82] mb-1">رقم الواتساب الرسمي المعتمد</div>
+              <div className="text-2xl font-extrabold tracking-wider text-white" dir="ltr">
                 0594344675
               </div>
             </div>
@@ -274,22 +322,22 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
             href="https://wa.me/970594344675"
             target="_blank"
             rel="noreferrer"
-            className="mt-6 inline-flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-[#C6A66B] text-[#172C46] text-sm font-bold hover:bg-[#b59457] transition-colors"
+            className="mt-6 inline-flex items-center justify-center gap-2 w-full min-h-[46px] rounded-xl bg-gradient-to-l from-[#C6A66B] to-[#D8BD82] text-[#091321] text-sm font-bold hover:opacity-95 transition-opacity"
           >
             <MessageCircle className="w-4 h-4" />
             تواصل مباشرة عبر واتساب
           </a>
-        </div>
+        </PremiumCard>
       </section>
 
       {/* QUIET FOOTER */}
-      <footer className="max-w-7xl mx-auto px-4 md:px-6 pt-8 border-t border-[#172C46]/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-4 text-xs text-[#172C46]/65 dark:text-slate-400">
-        <div>جميع الحقوق محفوظة © RUKN WALLET 2026 – الركن</div>
+      <footer className="max-w-7xl mx-auto px-4 md:px-6 pt-8 border-t border-[#E2DFD5] dark:border-[#C6A66B]/15 flex flex-wrap items-center justify-between gap-4 text-xs text-[#718096] dark:text-[#94A3B8]">
+        <div>جميع الحقوق محفوظة © AL RUKN WALLET 2026 – الركن</div>
         <div className="flex items-center gap-5">
-          <button onClick={() => setLegalModal('privacy')} className="hover:text-[#172C46] dark:hover:text-white">
+          <button type="button" onClick={() => setLegalModal('privacy')} className="hover:text-[#172C46] dark:hover:text-white">
             سياسة الخصوصية
           </button>
-          <button onClick={() => setLegalModal('terms')} className="hover:text-[#172C46] dark:hover:text-white">
+          <button type="button" onClick={() => setLegalModal('terms')} className="hover:text-[#172C46] dark:hover:text-white">
             الشروط والأحكام
           </button>
           <a href="https://wa.me/970594344675" target="_blank" rel="noreferrer" className="font-mono-tabular">
@@ -298,26 +346,25 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
         </div>
       </footer>
 
-      {legalModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-lg w-full bg-white dark:bg-[#122238] rounded-2xl p-6 space-y-4 border border-[#172C46]/15 dark:border-white/15">
-            <h3 className="text-lg font-bold">
-              {legalModal === 'privacy' ? 'سياسة الخصوصية وحماية البيانات' : 'الشروط والأحكام وضوابط الامتثال'}
-            </h3>
-            <p className="text-xs leading-relaxed text-[#172C46]/80 dark:text-slate-300">
-              {legalModal === 'privacy'
-                ? 'تعزل منظومة RUKN WALLET 2026 بيانات الهوية الشخصية الحساسة (PII) في مجموعات معزولة ومقيدة الصلاحية، ولا تخزن كلمات المرور أو رموز OTP بصيغة صريحة أبداً.'
-                : 'تخضع كافة العمليات المالية والتسويات لقيود دفتر الأستاذ المحاسبي المزدوج وضوابط التوثيق KYC والتراخيص التشغيلية المعتمدة. لا يسمح بتنفيذ التحويلات أو السحوبات قبل اكتمال التوثيق.'}
-            </p>
-            <button
-              onClick={() => setLegalModal(null)}
-              className="px-5 py-2 rounded-xl bg-[#172C46] text-white text-xs font-semibold"
-            >
+      <PremiumModal
+        open={Boolean(legalModal)}
+        onClose={() => setLegalModal(null)}
+        title={legalModal === 'privacy' ? 'سياسة الخصوصية وحماية البيانات' : 'الشروط والأحكام وضوابط الامتثال'}
+        size="md"
+      >
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-[#718096] dark:text-[#CBD5E1]">
+            {legalModal === 'privacy'
+              ? 'تعزل منظومة RUKN WALLET 2026 بيانات الهوية الشخصية الحساسة (PII) في مجموعات معزولة ومقيدة الصلاحية، ولا تخزن كلمات المرور أو رموز OTP بصيغة صريحة أبداً، وتمنع تسرب أي مفاتيح API إلى المتصفح.'
+              : 'تخضع كافة العمليات المالية والتسويات لقيود دفتر الأستاذ المحاسبي المزدوج وضوابط التوثيق KYC والتراخيص التشغيلية المعتمدة. لا يسمح بتنفيذ التحويلات أو السحوبات قبل اكتمال التوثيق.'}
+          </p>
+          <div className="flex justify-end">
+            <PremiumButton variant="primary" size="sm" onClick={() => setLegalModal(null)}>
               إغلاق
-            </button>
+            </PremiumButton>
           </div>
         </div>
-      )}
+      </PremiumModal>
     </div>
   );
 };

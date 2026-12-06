@@ -23,7 +23,13 @@ import {
   verifyTotpCode,
   verifyWebhookSignature,
 } from '../server/securityEngine.ts';
-import { parseApiJson, parseOptionalApiJson } from '../src/lib/httpClient.ts';
+import {
+  ApiHttpError,
+  createApiHttpErrorFromPayload,
+  extractExternalApiErrorDetails,
+  parseApiJson,
+  parseOptionalApiJson,
+} from '../src/lib/httpClient.ts';
 import {
   createEncryptedBackupSnapshot,
   getSealedBackupDownload,
@@ -249,4 +255,46 @@ test('Safe HTTP JSON parser rejects HTML error pages cleanly and parses valid JS
   const parsed = await parseApiJson<{ ok: boolean; amount: number }>(okRes);
   assert.equal(parsed.ok, true);
   assert.equal(parsed.amount, 150);
+});
+
+test('ApiHttpError preserves HTTP status, endpoint, missingFields, and sanitized raw snippet for logging', async () => {
+  const htmlErrRes = new Response(
+    '<html><body>502 Bad Gateway Bearer secret_token_12345</body></html>',
+    { status: 502, headers: { 'content-type': 'text/html' } }
+  );
+
+  let caught: unknown;
+  try {
+    await parseApiJson(htmlErrRes, 'فشل التحويل', '/api/external-wallets/dispatch');
+  } catch (err) {
+    caught = err;
+  }
+
+  assert.ok(caught instanceof ApiHttpError);
+  assert.equal(caught.status, 502);
+  assert.equal(caught.endpoint, '/api/external-wallets/dispatch');
+  assert.equal(caught.errorCode, 'NON_JSON_HTML_RESPONSE');
+  assert.ok(caught.rawSnippet && caught.rawSnippet.includes('502 Bad Gateway'));
+  assert.ok(!caught.rawSnippet?.includes('secret_token_12345'));
+
+  const structuredRes = new Response('', { status: 503 });
+  const payloadErr = createApiHttpErrorFromPayload(
+    structuredRes,
+    {
+      error: 'بوابة محفظة بال بي غير مهيأة بمفتاح AuthToken بعد',
+      errorCode: 'PALPAY_MISSING_CREDENTIALS',
+      missingFields: ['PALPAY_API_KEY / AuthToken'],
+      latencyMs: 14,
+    },
+    'فشل الطلب',
+    '/api/external-wallets/verify-recipient'
+  );
+
+  const extracted = extractExternalApiErrorDetails(payloadErr);
+  assert.equal(extracted.httpStatus, 503);
+  assert.equal(extracted.endpoint, '/api/external-wallets/verify-recipient');
+  assert.equal(extracted.errorCode, 'PALPAY_MISSING_CREDENTIALS');
+  assert.deepEqual(extracted.missingFields, ['PALPAY_API_KEY / AuthToken']);
+  assert.equal(extracted.latencyMs, 14);
+  assert.match(extracted.receivedMessage, /AuthToken/);
 });

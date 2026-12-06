@@ -3,12 +3,70 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+        manifest: {
+          name: 'AL RUKN WALLET — محفظة الركن',
+          short_name: 'محفظة الركن',
+          description:
+            'المنظومة المالية الرقمية المتكاملة – تحويلات مالية، مدفوعات، مساعدات، وإدارة محافظ رقمية.',
+          theme_color: '#172C46',
+          background_color: '#172C46',
+          display: 'standalone',
+          orientation: 'portrait-primary',
+          lang: 'ar',
+          dir: 'rtl',
+          start_url: '/',
+          scope: '/',
+          icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff2}'],
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallbackDenylist: [/^\/api\//],
+          runtimeCaching: [
+            {
+              urlPattern: ({url}) =>
+                url.pathname.startsWith('/api/') ||
+                url.hostname.includes('firestore.googleapis.com') ||
+                url.hostname.includes('identitytoolkit.googleapis.com') ||
+                url.hostname.includes('securetoken.googleapis.com') ||
+                url.hostname.includes('firebaseinstallations.googleapis.com'),
+              handler: 'NetworkOnly',
+            },
+          ],
+        },
+      }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

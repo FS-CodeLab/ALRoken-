@@ -200,3 +200,175 @@ export function build30DayCashflowSeries(
     activeTxCount,
   };
 }
+
+export interface DailyTransferAnalyticsPoint {
+  date: string;
+  label: string;
+  incomingMinor: number;
+  outgoingMinor: number;
+  incomingAmount: number;
+  outgoingAmount: number;
+  transactionCount: number;
+}
+
+export interface Transfer30DayAnalyticsSummary {
+  currency: Currency;
+  points: DailyTransferAnalyticsPoint[];
+  totalVolumeMinor: number;
+  totalVolume: number;
+  incomingTotalMinor: number;
+  incomingTotal: number;
+  outgoingTotalMinor: number;
+  outgoingTotal: number;
+  totalTransactionsCount: number;
+  hasData: boolean;
+}
+
+function currencyDivisor(currency: Currency): number {
+  return currency === 'JOD' ? 1000 : 100;
+}
+
+function minorToCurrencyMajor(minor: number, currency: Currency): number {
+  const div = currencyDivisor(currency);
+  const precision = currency === 'JOD' ? 1000 : 100;
+  return Math.round((minor / div) * precision) / precision;
+}
+
+/**
+ * Aggregates real settled transfers/cashflows for the current user and single currency
+ * over the last 30 calendar days for Recharts ("إحصائيات التحويلات — آخر 30 يوماً").
+ */
+export function build30DayTransferAnalytics(
+  transactions: CashflowTransactionLike[],
+  uid: string,
+  currency: Currency,
+  nowMs: number = Date.now()
+): Transfer30DayAnalyticsSummary {
+  const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const nowDate = new Date(safeNow);
+  const todayStart = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate()
+  ).getTime();
+  const windowStart = todayStart - 29 * DAY_MS;
+  const windowEnd = todayStart + DAY_MS - 1;
+
+  const bucketMap = new Map<string, DailyTransferAnalyticsPoint>();
+  const orderedKeys: string[] = [];
+
+  for (let i = 0; i < 30; i++) {
+    const dayMs = windowStart + i * DAY_MS;
+    const key = toLocalDateKey(dayMs);
+    orderedKeys.push(key);
+    bucketMap.set(key, {
+      date: key,
+      label: toShortArabicDateLabel(dayMs),
+      incomingMinor: 0,
+      outgoingMinor: 0,
+      incomingAmount: 0,
+      outgoingAmount: 0,
+      transactionCount: 0,
+    });
+  }
+
+  let incomingTotalMinor = 0;
+  let outgoingTotalMinor = 0;
+  let totalTransactionsCount = 0;
+
+  if (Array.isArray(transactions) && uid) {
+    for (const tx of transactions) {
+      if (!tx || typeof tx !== 'object') continue;
+      if (tx.senderUid !== uid && tx.recipientUid !== uid) continue;
+      if (!SETTLED_STATUSES.has(String(tx.status || '').toUpperCase())) continue;
+
+      const ms = extractTimestampMs(tx.createdAt);
+      if (ms === null || ms < windowStart || ms > windowEnd) continue;
+
+      const key = toLocalDateKey(ms);
+      const bucket = bucketMap.get(key);
+      if (!bucket) continue;
+
+      let counted = false;
+
+      if (tx.currency === currency) {
+        const isSelfFx =
+          tx.type === 'FX_EXCHANGE' && tx.senderUid === uid && tx.recipientUid === uid;
+        const isInbound =
+          !isSelfFx &&
+          ((tx.recipientUid === uid && tx.senderUid !== uid) ||
+            (tx.type === 'DEPOSIT' && tx.recipientUid === uid));
+        const isOutbound =
+          isSelfFx ||
+          (tx.senderUid === uid &&
+            tx.type !== 'REVERSAL' &&
+            tx.type !== 'DEPOSIT' &&
+            tx.recipientUid !== uid);
+
+        if (isInbound) {
+          const rawAmt = Number(tx.amountMinor);
+          const amt = Number.isFinite(rawAmt) && rawAmt > 0 ? Math.trunc(rawAmt) : 0;
+          if (amt > 0) {
+            bucket.incomingMinor += amt;
+            incomingTotalMinor += amt;
+            counted = true;
+          }
+        } else if (isOutbound) {
+          const rawDebit = Number(tx.totalDebitMinor ?? tx.amountMinor);
+          const debit = Number.isFinite(rawDebit) && rawDebit > 0 ? Math.trunc(rawDebit) : 0;
+          if (debit > 0) {
+            bucket.outgoingMinor += debit;
+            outgoingTotalMinor += debit;
+            counted = true;
+          }
+        }
+      }
+
+      if (
+        tx.type === 'FX_EXCHANGE' &&
+        tx.senderUid === uid &&
+        tx.recipientUid === uid &&
+        tx.currency !== currency &&
+        tx.fxTargetCurrency === currency
+      ) {
+        const rawCredit = Number(tx.fxTargetAmountMinor);
+        const credit = Number.isFinite(rawCredit) && rawCredit > 0 ? Math.trunc(rawCredit) : 0;
+        if (credit > 0) {
+          bucket.incomingMinor += credit;
+          incomingTotalMinor += credit;
+          counted = true;
+        }
+      }
+
+      if (counted) {
+        bucket.transactionCount += 1;
+        totalTransactionsCount += 1;
+      }
+    }
+  }
+
+  const points: DailyTransferAnalyticsPoint[] = orderedKeys.map((k) => {
+    const b = bucketMap.get(k)!;
+    return {
+      ...b,
+      incomingAmount: minorToCurrencyMajor(b.incomingMinor, currency),
+      outgoingAmount: minorToCurrencyMajor(b.outgoingMinor, currency),
+    };
+  });
+
+  const totalVolumeMinor = incomingTotalMinor + outgoingTotalMinor;
+
+  return {
+    currency,
+    points,
+    totalVolumeMinor,
+    totalVolume: minorToCurrencyMajor(totalVolumeMinor, currency),
+    incomingTotalMinor,
+    incomingTotal: minorToCurrencyMajor(incomingTotalMinor, currency),
+    outgoingTotalMinor,
+    outgoingTotal: minorToCurrencyMajor(outgoingTotalMinor, currency),
+    totalTransactionsCount,
+    hasData: totalTransactionsCount > 0,
+  };
+}
+

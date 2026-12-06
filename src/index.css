@@ -5,16 +5,33 @@
   :root {
     --rukn-navy: #172C46;
     --rukn-navy-deep: #0F1E32;
+    --rukn-midnight: #091321;
     --rukn-gold: #C6A66B;
+    --rukn-gold-soft: #D8BD82;
     --rukn-gold-dark: #A6864B;
     --rukn-ivory: #F8F7F3;
-    --rukn-gray: #EEF1F5;
-    --rukn-white: #FFFFFF;
+    --rukn-bg-light: #F5F3ED;
+    --rukn-muted: #718096;
+    --rukn-success: #16865D;
+    --rukn-danger: #D64C55;
+    --rukn-warning: #D69A35;
+    --rukn-surface: #FFFFFF;
+    --rukn-border: #E2DFD5;
+  }
+
+  .dark {
+    --rukn-surface: #0F1E32;
+    --rukn-border: rgba(198, 166, 107, 0.18);
   }
 
   html {
-    font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Cairo', 'Tajawal', system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .font-tajawal {
+    font-family: 'Tajawal', 'Cairo', system-ui, sans-serif;
   }
 
   .font-mono-tabular {
@@ -24,6 +41,14 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
   }
 }
 
