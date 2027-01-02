@@ -1,0 +1,296 @@
+openapi: 3.1.0
+info:
+  title: RUKN WALLET — External Wallet Provider Hub API
+  version: 1.0.0
+  description: >
+    Provider-based external wallet transfer endpoints (no customer wallet linking,
+    no OAuth/password/OTP sharing). HawlPay stays NOT_CONFIGURED until official
+    partner API specifications and credentials are supplied.
+servers:
+  - url: /api
+tags:
+  - name: Customer External Transfers
+  - name: Provider Webhooks
+  - name: Admin External Providers
+paths:
+  /v1/external-providers/available:
+    get:
+      tags: [Customer External Transfers]
+      summary: List enabled, ACTIVE, non-maintenance external wallet providers
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Filtered list of customer-eligible providers (sensitive fields stripped)
+        '401':
+          description: Missing or invalid authentication token
+  /v1/external-providers/{code}/verify-beneficiary:
+    post:
+      tags: [Customer External Transfers]
+      summary: Verify beneficiary via active provider adapter
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [beneficiaryIdentifier]
+              properties:
+                beneficiaryType:
+                  type: string
+                  enum: [mobile, wallet_id, account, alias]
+                beneficiaryIdentifier:
+                  type: string
+      responses:
+        '200': { description: Beneficiary verification result }
+        '400': { description: Provider inactive, unsupported, or invalid identifier }
+  /v1/external-providers/{code}/quote:
+    post:
+      tags: [Customer External Transfers]
+      summary: Calculate server-side transfer quote (fee, limits, expiry)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [beneficiaryIdentifier, currency]
+              properties:
+                beneficiaryType: { type: string, enum: [mobile, wallet_id, account, alias] }
+                beneficiaryIdentifier: { type: string }
+                beneficiaryDisplayName: { type: string }
+                beneficiaryVerified: { type: boolean }
+                amountMinor: { type: integer }
+                amount: { type: number }
+                currency: { type: string, enum: [ILS, USD, JOD, EGP] }
+      responses:
+        '200': { description: Quote created with 90-second TTL }
+        '400': { description: Validation, currency, or limit error }
+  /v1/external-providers/{code}/transfers:
+    post:
+      tags: [Customer External Transfers]
+      summary: Submit idempotent transfer using an unexpired quote
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quoteId]
+              properties:
+                quoteId: { type: string }
+                idempotencyKey: { type: string }
+                ledgerTxId: { type: string }
+                description: { type: string }
+      responses:
+        '201': { description: Transfer submitted (never optimistically marked succeeded) }
+        '200': { description: Existing idempotent transfer returned }
+        '400': { description: Quote expired, invalid, or transfer rejected }
+  /v1/external-providers/transfers:
+    get:
+      tags: [Customer External Transfers]
+      summary: List authenticated customer's external wallet transfers
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { description: List of customer transfer records }
+  /v1/external-providers/transfers/{internalReference}/status:
+    get:
+      tags: [Customer External Transfers]
+      summary: Inquire live transfer status from the provider adapter
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: internalReference
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Updated canonical transfer status }
+        '400': { description: Not found or unauthorized }
+  /v1/external-providers/transfers/{internalReference}/cancel:
+    post:
+      tags: [Customer External Transfers]
+      summary: Cancel an unsettled transfer if provider supports cancellation
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: internalReference
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { description: Cancellation result }
+        '400': { description: Not cancellable or unsupported }
+  /v1/webhooks/providers/{code}:
+    post:
+      tags: [Provider Webhooks]
+      summary: Signature-verified, replay-protected provider webhook receiver
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+        - name: x-webhook-signature
+          in: header
+          required: true
+          schema: { type: string }
+        - name: x-webhook-timestamp
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Verified and processed (or duplicate acknowledged) }
+        '202': { description: Accepted with conflict flagged as review_required }
+        '401': { description: Invalid signature or expired timestamp replay }
+        '404': { description: Unknown provider or transfer reference }
+        '501': { description: Webhook disabled or signing secret not configured }
+  /admin/external-providers:
+    get:
+      tags: [Admin External Providers]
+      summary: List all providers, transactions, webhooks, reconciliations, and audit logs
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { description: Full admin hub snapshot }
+        '401': { description: Unauthenticated }
+        '403': { description: Admin role required }
+    post:
+      tags: [Admin External Providers]
+      summary: Create or update an external wallet provider record
+      security:
+        - BearerAuth: []
+      responses:
+        '201': { description: Provider saved }
+        '403': { description: Unauthorized admin role }
+  /admin/external-providers/{code}/services:
+    put:
+      tags: [Admin External Providers]
+      summary: Toggle the 9 provider service capability flags
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Service flags updated }
+  /admin/external-providers/{code}/fees-limits:
+    put:
+      tags: [Admin External Providers]
+      summary: Configure per-currency fees, limits, and fee payer
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Currency rule updated }
+  /admin/external-providers/{code}/credentials:
+    post:
+      tags: [Admin External Providers]
+      summary: Store encrypted credentials in the server secret vault (masked previews only)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Secrets encrypted and stored }
+  /admin/external-providers/{code}/status:
+    post:
+      tags: [Admin External Providers]
+      summary: Transition provider lifecycle/environment (enforces production activation gate)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Provider status updated }
+        '400': { description: Production gate prerequisite not met }
+        '403': { description: Insufficient role or compliance approval missing }
+  /admin/external-providers/{code}/sandbox-test:
+    post:
+      tags: [Admin External Providers]
+      summary: Run isolated internal sandbox simulation (tagged isSandboxSimulation=true)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Sandbox simulation result }
+  /admin/external-providers/{code}/reconcile:
+    post:
+      tags: [Admin External Providers]
+      summary: Run provider reconciliation report comparing internal ledger vs provider records
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Reconciliation report generated }
+  /admin/external-providers/transfers/{internalReference}/refund:
+    post:
+      tags: [Admin External Providers]
+      summary: Refund/reverse a settled transfer if provider supports refunds
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: internalReference
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Refund result }
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

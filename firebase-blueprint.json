@@ -51,7 +51,7 @@
         "pinAttempts": { "type": "integer" },
         "smsSubscriptionConsent": { "type": "boolean" },
         "balanceInSmsConsent": { "type": "boolean" },
-        "preferredCurrency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "preferredCurrency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "preferredLang": { "type": "string", "enum": ["ar", "en"] },
         "dailyTransferLimitMinor": { "type": "integer" },
         "monthlyTransferLimitMinor": { "type": "integer" },
@@ -85,6 +85,20 @@
         "idFrontUploaded": { "type": "boolean" },
         "idBackUploaded": { "type": "boolean" },
         "selfieUploaded": { "type": "boolean" },
+        "firstNameEn": { "type": "string", "maxLength": 60 },
+        "fatherNameEn": { "type": "string", "maxLength": 60 },
+        "grandfatherNameEn": { "type": "string", "maxLength": 60 },
+        "familyNameEn": { "type": "string", "maxLength": 60 },
+        "fullNameEn": { "type": "string", "maxLength": 240 },
+        "nationality": { "type": "string", "maxLength": 60 },
+        "placeOfBirth": { "type": "string", "maxLength": 80 },
+        "maritalStatus": { "type": "string", "enum": ["SINGLE", "MARRIED", "DIVORCED", "WIDOWED"] },
+        "country": { "type": "string", "enum": ["PS", "EG"] },
+        "telecomOperator": { "type": "string", "enum": ["JAWWAL", "OOREDOO", "VODAFONE_EG", "ORANGE_EG", "ETISALAT_EG", "WE_EG", "OTHER"] },
+        "employmentStatus": { "type": "string", "enum": ["EMPLOYED", "SELF_EMPLOYED", "BUSINESS_OWNER", "STUDENT", "UNEMPLOYED", "RETIRED"] },
+        "occupation": { "type": "string", "maxLength": 100 },
+        "employerName": { "type": "string", "maxLength": 140 },
+        "sourceOfIncome": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -119,7 +133,7 @@
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "accountNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
         "walletNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "personalAvailableMinor": { "type": "integer" },
         "personalReservedMinor": { "type": "integer" },
         "personalPendingMinor": { "type": "integer" },
@@ -186,9 +200,9 @@
         "idempotencyKey": { "type": "string", "minLength": 6, "maxLength": 128 },
         "type": {
           "type": "string",
-          "enum": ["P2P_TRANSFER", "AID_TRANSFER", "CASH_WITHDRAWAL", "DEPOSIT", "MERCHANT_PAYMENT", "BILL_PAYMENT", "SUBSCRIPTION_FEE", "CORPORATE_DISBURSEMENT", "REVERSAL", "FX_EXCHANGE", "EXTERNAL_API_TRANSFER"]
+          "enum": ["P2P_TRANSFER", "AID_TRANSFER", "CASH_WITHDRAWAL", "DEPOSIT", "MERCHANT_PAYMENT", "BILL_PAYMENT", "SUBSCRIPTION_FEE", "CORPORATE_DISBURSEMENT", "REVERSAL", "FX_EXCHANGE", "EXTERNAL_API_TRANSFER", "IPS_INSTANT_TRANSFER", "IPS_REFUND"]
         },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "senderName": { "type": "string", "maxLength": 150 },
@@ -238,7 +252,7 @@
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "accountCode": { "type": "string", "maxLength": 60 },
         "direction": { "type": "string", "enum": ["DEBIT", "CREDIT"] },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "amountMinor": { "type": "integer" },
         "balanceAfterMinor": { "type": "integer" },
         "fundingSourceId": { "type": "string", "maxLength": 128 },
@@ -255,7 +269,7 @@
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "agentId": { "type": "string", "minLength": 2, "maxLength": 128 },
         "agentName": { "type": "string", "maxLength": 120 },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "amountMinor": { "type": "integer" },
         "feeMinor": { "type": "integer" },
         "codeHash": { "type": "string", "maxLength": 128 },
@@ -278,7 +292,7 @@
         "name": { "type": "string", "minLength": 2, "maxLength": 160 },
         "funderName": { "type": "string", "minLength": 2, "maxLength": 160 },
         "fundingSourceId": { "type": "string", "minLength": 2, "maxLength": 128 },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "totalFundingMinor": { "type": "integer" },
         "disbursedMinor": { "type": "integer" },
         "beneficiaryCapMinor": { "type": "integer" },
@@ -308,7 +322,7 @@
         "funderName": { "type": "string", "maxLength": 160 },
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "beneficiaryName": { "type": "string", "maxLength": 150 },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "amountMinor": { "type": "integer" },
         "remainingMinor": { "type": "integer" },
         "status": { "type": "string", "enum": ["ACTIVE", "EXHAUSTED", "EXPIRED", "REVOKED"] },
@@ -330,7 +344,7 @@
         "status": { "type": "string", "enum": ["APPROVED", "SUSPENDED"] },
         "dailyLimitMinor": { "type": "integer" },
         "settlementBalanceMinor": { "type": "integer" },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -350,6 +364,7 @@
         "liquidityIlsMinor": { "type": "integer" },
         "liquidityUsdMinor": { "type": "integer" },
         "liquidityJodMinor": { "type": "integer" },
+        "liquidityEgpMinor": { "type": "integer" },
         "settlementDueMinor": { "type": "integer" },
         "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -375,10 +390,20 @@
         "monthlySmsFeeIlsMinor": { "type": "integer" },
         "fxUsdToIls": { "type": "number" },
         "fxJodToIls": { "type": "number" },
+        "fxEgpToIls": { "type": "number" },
         "fxSpreadBps": { "type": "integer" },
         "globalFxEnabled": { "type": "boolean" },
         "latestAppVersion": { "type": "string", "maxLength": 24 },
         "minAppVersion": { "type": "string", "maxLength": 24 },
+        "latestVersionCode": { "type": "integer" },
+        "minVersionCode": { "type": "integer" },
+        "forceUpdateEnabled": { "type": "boolean" },
+        "apkDownloadUrl": { "type": "string", "maxLength": 400 },
+        "githubRepoUrl": { "type": "string", "maxLength": 300 },
+        "githubReleaseTag": { "type": "string", "maxLength": 40 },
+        "apkSha256": { "type": "string", "maxLength": 128 },
+        "releaseNotesAr": { "type": "string", "maxLength": 600 },
+        "releaseNotesEn": { "type": "string", "maxLength": 600 },
         "updatedBy": { "type": "string", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -507,7 +532,7 @@
         "createdByUid": { "type": "string", "maxLength": 128 },
         "balanceBeforeMinor": { "type": "integer" },
         "balanceAfterMinor": { "type": "integer" },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "providerMessageId": { "type": "string", "maxLength": 40 },
         "deliveryStatus": { "type": "string", "maxLength": 60 },
         "errorMessage": { "type": "string", "maxLength": 240 },
@@ -602,7 +627,7 @@
         "requesterAccountNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
         "payerUid": { "type": "string", "maxLength": 128 },
         "payerAccountNumber": { "type": "string", "maxLength": 32 },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "amountMinor": { "type": "integer" },
         "title": { "type": "string", "minLength": 2, "maxLength": 140 },
         "note": { "type": "string", "maxLength": 240 },
@@ -615,10 +640,10 @@
     },
     "ExternalWalletRail": {
       "title": "ExternalWalletRail",
-      "description": "PalPay & Jawwal Pay external wallet API bridge configurations exclusively via direct HTTPS API (metadata only; API keys, merchant IDs, and HMAC secrets live strictly on server).",
+      "description": "External wallet provider API bridge configurations (PalPay, Jawwal Pay, HawlPay, Vodafone Cash EG, and Hub providers) via HTTPS API only; secrets live strictly on server.",
       "type": "object",
       "properties": {
-        "railId": { "type": "string", "enum": ["rail_palpay", "rail_jawwalpay"] },
+        "railId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "walletName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "walletCode": { "type": "string", "minLength": 2, "maxLength": 32 },
         "apiEndpoint": { "type": "string", "maxLength": 300 },
@@ -641,7 +666,7 @@
     },
     "ExternalWalletTransfer": {
       "title": "ExternalWalletTransfer",
-      "description": "Direct API-only outbound transfer to PalPay (rail_palpay) or Jawwal Pay (rail_jawwalpay).",
+      "description": "Direct API-only outbound transfer to an active External Wallet Provider Hub rail.",
       "type": "object",
       "properties": {
         "transferId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -649,11 +674,11 @@
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderName": { "type": "string", "minLength": 2, "maxLength": 140 },
         "senderAccountNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
-        "railId": { "type": "string", "enum": ["rail_palpay", "rail_jawwalpay"] },
+        "railId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "walletName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "recipientIdentifier": { "type": "string", "minLength": 3, "maxLength": 140 },
         "recipientLabel": { "type": "string", "maxLength": 140 },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "amountMinor": { "type": "integer" },
         "feeMinor": { "type": "integer" },
         "totalDebitMinor": { "type": "integer" },
@@ -686,7 +711,7 @@
         "channelLabel": { "type": "string", "minLength": 2, "maxLength": 100 },
         "beneficiaryName": { "type": "string", "minLength": 2, "maxLength": 150 },
         "maskedBeneficiaryAccount": { "type": "string", "minLength": 3, "maxLength": 80 },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "amountMinor": { "type": "integer" },
         "feeMinor": { "type": "integer" },
         "totalDebitMinor": { "type": "integer" },
@@ -750,7 +775,7 @@
         "title": { "type": "string", "minLength": 2, "maxLength": 160 },
         "reason": { "type": "string", "minLength": 3, "maxLength": 300 },
         "amountMinor": { "type": "integer" },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "payloadJson": { "type": "string", "maxLength": 1000 },
         "requestedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "requestedByEmail": { "type": "string", "maxLength": 200 },
@@ -897,7 +922,7 @@
         "accountId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "palpayAccountNo": { "type": "string", "minLength": 3, "maxLength": 64 },
         "accountTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
         "accountType": { "type": "string", "maxLength": 60 },
         "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "SUSPENDED"] },
@@ -946,7 +971,7 @@
         "amountMinor": { "type": "integer" },
         "feeMinor": { "type": "integer" },
         "totalAmountMinor": { "type": "integer" },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "description": { "type": "string", "maxLength": 240 },
         "operationRef": { "type": "string", "minLength": 4, "maxLength": 64 },
         "providerRequestToken": { "type": "string", "minLength": 4, "maxLength": 128 },
@@ -975,7 +1000,7 @@
         "amountMinor": { "type": "integer" },
         "feeMinor": { "type": "integer" },
         "totalAmountMinor": { "type": "integer" },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "description": { "type": "string", "maxLength": 240 },
         "idempotencyKey": { "type": "string", "minLength": 6, "maxLength": 128 },
         "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
@@ -1023,7 +1048,7 @@
         "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
         "internalAmountMinor": { "type": "integer" },
         "providerAmountMinor": { "type": "integer" },
-        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "internalStatus": { "type": "string", "enum": ["Pending", "Processing", "Successful", "Failed", "Reversed", "Unknown"] },
         "providerStatus": { "type": "string", "maxLength": 60 },
         "matchStatus": { "type": "string", "enum": ["MATCHED", "MISMATCH", "MISSING_ON_PROVIDER", "PENDING_CHECK"] },
@@ -1046,7 +1071,7 @@
         "strictIdempotencyEnabled": { "type": "boolean" },
         "requireConfirmationScreen": { "type": "boolean" },
         "requireStatusCheckBeforeRetry": { "type": "boolean" },
-        "defaultCurrency": { "type": "string", "enum": ["ILS", "USD", "JOD"] },
+        "defaultCurrency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
         "connectTimeoutMs": { "type": "integer" },
         "readTimeoutMs": { "type": "integer" },
         "maxRetries": { "type": "integer" },
@@ -1057,6 +1082,240 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["settingId", "activeEnvironment", "sandboxSimulationEnabled", "strictIdempotencyEnabled", "requireConfirmationScreen", "requireStatusCheckBeforeRetry", "defaultCurrency", "connectTimeoutMs", "readTimeoutMs", "maxRetries", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "MessagingProvider": {
+      "title": "MessagingProvider",
+      "description": "Multi-provider SMS & notifications gateway registry metadata (zero plaintext keys or secrets stored here; secrets live exclusively in server AES-256-GCM Secret Vault).",
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "companyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "serviceType": { "type": "string", "enum": ["SMS", "OTP", "WHATSAPP", "MULTI"] },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "senderId": { "type": "string", "maxLength": 32 },
+        "senderName": { "type": "string", "maxLength": 32 },
+        "baseUrl": { "type": "string", "minLength": 8, "maxLength": 300 },
+        "apiEndpoint": { "type": "string", "maxLength": 160 },
+        "httpMethod": { "type": "string", "enum": ["GET", "POST"] },
+        "authType": { "type": "string", "enum": ["TWEETSMS_V1", "API_KEY_QUERY", "API_KEY_HEADER", "BEARER", "BASIC", "HMAC_SHA256"] },
+        "contentType": { "type": "string", "enum": ["application/json", "application/x-www-form-urlencoded"] },
+        "environment": { "type": "string", "enum": ["SANDBOX", "PRODUCTION"] },
+        "enabled": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "connectionStatus": { "type": "string", "enum": ["CONNECTED", "DISCONNECTED", "ERROR", "UNCONFIGURED"] },
+        "hasCredentials": { "type": "boolean" },
+        "maskedKeyTail": { "type": "string", "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "lastTestIso": { "type": "string", "maxLength": 50 },
+        "lastMessageIso": { "type": "string", "maxLength": 50 },
+        "lastError": { "type": "string", "maxLength": 300 },
+        "sentCount": { "type": "integer" },
+        "successCount": { "type": "integer" },
+        "failedCount": { "type": "integer" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerId", "providerName", "companyName", "serviceType", "baseUrl", "httpMethod", "authType", "contentType", "environment", "enabled", "isDefault", "connectionStatus", "hasCredentials", "sentCount", "successCount", "failedCount", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "IpsProvider": {
+      "title": "IpsProvider",
+      "description": "RUKN IPS ENGINE provider metadata and readiness telemetry (zero plaintext secrets).",
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "enum": ["maalchat_ips", "palpay_iburaq"] },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "displayNameAr": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "environment": { "type": "string", "enum": ["PRODUCTION"] },
+        "enabled": { "type": "boolean" },
+        "readinessStatus": {
+          "type": "string",
+          "enum": ["NOT_CONFIGURED", "MISSING_CREDENTIALS", "ENDPOINT_DOCS_REQUIRED", "INVALID_CONFIGURATION", "AUTH_FAILED", "UNREACHABLE", "ACTIVE"]
+        },
+        "baseUrl": { "type": "string", "minLength": 8, "maxLength": 300 },
+        "baseUrlVerified": { "type": "boolean" },
+        "authScheme": { "type": "string", "enum": ["BEARER", "API_KEY_HEADER", "CLIENT_CREDENTIALS", "HMAC_SHA256"] },
+        "timeoutMs": { "type": "integer" },
+        "refundSupported": { "type": "boolean" },
+        "lastTestedAtIso": { "type": "string", "maxLength": 50 },
+        "lastTestOk": { "type": "boolean" },
+        "lastTestMessage": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["providerId", "displayName", "displayNameAr", "environment", "enabled", "readinessStatus", "baseUrl", "baseUrlVerified", "authScheme", "timeoutMs", "refundSupported", "createdAt", "updatedAt"]
+    },
+    "IpsBeneficiary": {
+      "title": "IpsBeneficiary",
+      "description": "Verified IPS recipient profile saved by citizen.",
+      "type": "object",
+      "properties": {
+        "beneficiaryId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "providerId": { "type": "string", "enum": ["maalchat_ips", "palpay_iburaq"] },
+        "beneficiaryType": { "type": "string", "enum": ["MOBILE", "FINANCIAL_ALIAS", "IBAN_BANK_ACCOUNT", "WALLET_ID"] },
+        "participantCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "participantName": { "type": "string", "maxLength": 140 },
+        "identifier": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "verifiedName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
+        "canReceive": { "type": "boolean" },
+        "verifiedAtIso": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["beneficiaryId", "ownerUid", "providerId", "beneficiaryType", "participantCode", "identifier", "verifiedName", "currency", "canReceive", "verifiedAtIso", "createdAt", "updatedAt"]
+    },
+    "IpsTransfer": {
+      "title": "IpsTransfer",
+      "description": "Atomic IPS instant transfer record paired with double-entry ledger reservation.",
+      "type": "object",
+      "properties": {
+        "transferId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "internalTxId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "referenceNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "idempotencyKey": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 150 },
+        "providerId": { "type": "string", "enum": ["maalchat_ips", "palpay_iburaq"] },
+        "providerTxId": { "type": "string", "maxLength": 128 },
+        "providerReference": { "type": "string", "maxLength": 128 },
+        "beneficiaryType": { "type": "string", "enum": ["MOBILE", "FINANCIAL_ALIAS", "IBAN_BANK_ACCOUNT", "WALLET_ID"] },
+        "participantCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "participantName": { "type": "string", "maxLength": 140 },
+        "beneficiaryIdentifier": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "beneficiaryName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
+        "amountMinor": { "type": "integer" },
+        "feeMinor": { "type": "integer" },
+        "totalDebitMinor": { "type": "integer" },
+        "canonicalStatus": { "type": "string", "enum": ["CREATED", "PENDING", "PROCESSING", "SUCCESS", "FAILED", "REVERSED", "UNKNOWN"] },
+        "httpStatus": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "errorMessage": { "type": "string", "maxLength": 320 },
+        "refunded": { "type": "boolean" },
+        "refundId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transferId", "internalTxId", "referenceNumber", "idempotencyKey", "uid", "providerId", "beneficiaryType", "participantCode", "beneficiaryIdentifier", "beneficiaryName", "currency", "amountMinor", "feeMinor", "totalDebitMinor", "canonicalStatus", "refunded", "createdAt", "updatedAt"]
+    },
+    "IpsAttempt": {
+      "title": "IpsAttempt",
+      "description": "Immutable redacted IPS API dispatch/inquiry attempt record.",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "providerId": { "type": "string", "enum": ["maalchat_ips", "palpay_iburaq"] },
+        "attemptType": { "type": "string", "enum": ["PRE_TRANSFER", "EXECUTE", "INQUIRY", "REFUND"] },
+        "canonicalStatus": { "type": "string", "enum": ["CREATED", "PENDING", "PROCESSING", "SUCCESS", "FAILED", "REVERSED", "UNKNOWN"] },
+        "httpStatus": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "message": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attemptId", "transferId", "uid", "providerId", "attemptType", "canonicalStatus", "httpStatus", "latencyMs", "message", "createdAt"]
+    },
+    "IpsRefund": {
+      "title": "IpsRefund",
+      "description": "Admin RBAC-enforced IPS refund/recall audit record.",
+      "type": "object",
+      "properties": {
+        "refundId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "referenceNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "providerId": { "type": "string", "enum": ["maalchat_ips", "palpay_iburaq"] },
+        "providerRefundId": { "type": "string", "maxLength": 128 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
+        "amountMinor": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "REVERSED", "FAILED", "UNKNOWN"] },
+        "reason": { "type": "string", "minLength": 4, "maxLength": 300 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refundId", "transferId", "referenceNumber", "providerId", "currency", "amountMinor", "status", "reason", "actorUid", "actorEmail", "createdAt", "updatedAt"]
+    },
+    "IpsWebhookEvent": {
+      "title": "IpsWebhookEvent",
+      "description": "Verified inbound IPS provider webhook log.",
+      "type": "object",
+      "properties": {
+        "webhookId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "enum": ["maalchat_ips", "palpay_iburaq"] },
+        "eventId": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "referenceNumber": { "type": "string", "maxLength": 40 },
+        "canonicalStatus": { "type": "string", "enum": ["CREATED", "PENDING", "PROCESSING", "SUCCESS", "FAILED", "REVERSED", "UNKNOWN"] },
+        "verified": { "type": "boolean" },
+        "outcome": { "type": "string", "enum": ["PROCESSED", "REJECTED", "AMOUNT_MISMATCH"] },
+        "message": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["webhookId", "providerId", "eventId", "eventType", "verified", "outcome", "message", "createdAt"]
+    },
+    "IpsReconciliation": {
+      "title": "IpsReconciliation",
+      "description": "IPS ledger vs provider reconciliation record.",
+      "type": "object",
+      "properties": {
+        "reconId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transferId": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "referenceNumber": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "currency": { "type": "string", "enum": ["ILS", "USD", "JOD", "EGP"] },
+        "ledgerAmountMinor": { "type": "integer" },
+        "providerAmountMinor": { "type": "integer" },
+        "ledgerStatus": { "type": "string", "maxLength": 32 },
+        "providerStatus": { "type": "string", "maxLength": 32 },
+        "reconciliationState": { "type": "string", "enum": ["MATCHED", "AMOUNT_MISMATCH", "STATUS_MISMATCH", "MISSING_ON_PROVIDER", "PENDING_PROVIDER_CONFIRM"] },
+        "notes": { "type": "string", "maxLength": 320 },
+        "checkedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reconId", "transferId", "referenceNumber", "currency", "ledgerAmountMinor", "ledgerStatus", "providerStatus", "reconciliationState", "checkedByUid", "createdAt", "updatedAt"]
+    },
+    "IpsApiLog": {
+      "title": "IpsApiLog",
+      "description": "Redacted IPS API operation telemetry log.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "providerId": { "type": "string", "enum": ["maalchat_ips", "palpay_iburaq"] },
+        "operation": { "type": "string", "maxLength": 60 },
+        "httpStatus": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "outcome": { "type": "string", "enum": ["SUCCESS", "FAILED", "UNKNOWN"] },
+        "errorCode": { "type": "string", "maxLength": 64 },
+        "message": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "providerId", "operation", "httpStatus", "latencyMs", "outcome", "message", "createdAt"]
+    },
+    "IpsConnectionAttempt": {
+      "title": "IpsConnectionAttempt",
+      "description": "IPS production connection and authentication test attempt record.",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "enum": ["maalchat_ips", "palpay_iburaq"] },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "testedUrl": { "type": "string", "maxLength": 300 },
+        "httpStatus": { "type": "integer" },
+        "latencyMs": { "type": "integer" },
+        "ok": { "type": "boolean" },
+        "readinessAfter": { "type": "string", "maxLength": 40 },
+        "message": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attemptId", "providerId", "actorUid", "actorEmail", "testedUrl", "httpStatus", "latencyMs", "ok", "readinessAfter", "message", "createdAt"]
     }
   },
   "firestore": {
@@ -1086,7 +1345,7 @@
     },
     "/wallets/{walletId}": {
       "schema": { "$ref": "#/entities/Wallet" },
-      "description": "Multi-currency citizen wallets (ILS, USD, JOD)."
+      "description": "Multi-currency citizen wallets (ILS, USD, JOD, EGP)."
     },
     "/kyc_cases/{caseId}": {
       "schema": { "$ref": "#/entities/KycCase" },
@@ -1227,6 +1486,46 @@
     "/palpay_integration_settings/{settingId}": {
       "schema": { "$ref": "#/entities/PalPayIntegrationSettings" },
       "description": "Global PalPay safety policies, environment selector, and connection timeouts."
+    },
+    "/messaging_providers/{providerId}": {
+      "schema": { "$ref": "#/entities/MessagingProvider" },
+      "description": "Multi-provider SMS accounts metadata & telemetry (zero secrets stored in Firestore)."
+    },
+    "/ips_providers/{providerId}": {
+      "schema": { "$ref": "#/entities/IpsProvider" },
+      "description": "RUKN IPS ENGINE production provider registry metadata (zero secrets)."
+    },
+    "/ips_beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/IpsBeneficiary" },
+      "description": "Verified IPS recipient records."
+    },
+    "/ips_transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/IpsTransfer" },
+      "description": "IPS instant transfers tied atomically to double-entry ledger reservations."
+    },
+    "/ips_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/IpsAttempt" },
+      "description": "Immutable redacted IPS transfer & inquiry attempt records."
+    },
+    "/ips_refunds/{refundId}": {
+      "schema": { "$ref": "#/entities/IpsRefund" },
+      "description": "Admin RBAC-controlled IPS refund/recall audit records."
+    },
+    "/ips_webhooks/{webhookId}": {
+      "schema": { "$ref": "#/entities/IpsWebhookEvent" },
+      "description": "Verified inbound IPS provider webhook logs."
+    },
+    "/ips_reconciliation/{reconId}": {
+      "schema": { "$ref": "#/entities/IpsReconciliation" },
+      "description": "IPS ledger vs provider reconciliation records."
+    },
+    "/ips_api_logs/{logId}": {
+      "schema": { "$ref": "#/entities/IpsApiLog" },
+      "description": "Redacted IPS API operation logs."
+    },
+    "/ips_connection_attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/IpsConnectionAttempt" },
+      "description": "IPS production connection & auth probe records."
     }
   }
 }

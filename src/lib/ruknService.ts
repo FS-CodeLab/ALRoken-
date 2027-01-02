@@ -56,6 +56,7 @@ import {
 } from './smsTemplateEngine';
 import { OperationType, auth, db, getAuthHeaders, handleFirestoreError } from './firebase';
 import { ApiHttpError, createApiHttpErrorFromPayload, parseApiJson } from './httpClient';
+import { CURRENT_APP_VERSION, CURRENT_VERSION_CODE, DEFAULT_APP_RELEASE_POLICY, DEFAULT_GITHUB_REPO_URL } from './appVersion';
 
 export type { SmsTemplateOperationType, SmsDeliveryLifecycleStatus, SmsTemplateVariables };
 export {
@@ -99,14 +100,28 @@ export interface CustomerPrivateProfileDoc {
   grandfatherName?: string;
   familyName: string;
   fullName: string;
+  firstNameEn?: string;
+  fatherNameEn?: string;
+  grandfatherNameEn?: string;
+  familyNameEn?: string;
+  fullNameEn?: string;
   nationalId: string;
   birthDate: string;
   gender: 'MALE' | 'FEMALE';
+  nationality?: string;
+  placeOfBirth?: string;
+  maritalStatus?: 'SINGLE' | 'MARRIED' | 'DIVORCED' | 'WIDOWED';
   city: string;
   district?: string;
   address?: string;
   phoneE164: string;
   phoneVerified: boolean;
+  country?: 'PS' | 'EG';
+  telecomOperator?: 'JAWWAL' | 'OOREDOO' | 'VODAFONE_EG' | 'ORANGE_EG' | 'ETISALAT_EG' | 'WE_EG' | 'OTHER';
+  employmentStatus?: 'EMPLOYED' | 'SELF_EMPLOYED' | 'BUSINESS_OWNER' | 'STUDENT' | 'UNEMPLOYED' | 'RETIRED';
+  occupation?: string;
+  employerName?: string;
+  sourceOfIncome?: string;
   email?: string;
   idFrontUploaded?: boolean;
   idBackUploaded?: boolean;
@@ -217,10 +232,20 @@ export interface SystemConfigDoc {
   monthlySmsFeeIlsMinor: number;
   fxUsdToIls?: number;
   fxJodToIls?: number;
+  fxEgpToIls?: number;
   fxSpreadBps?: number;
   globalFxEnabled?: boolean;
   latestAppVersion: string;
   minAppVersion: string;
+  latestVersionCode?: number;
+  minVersionCode?: number;
+  forceUpdateEnabled?: boolean;
+  apkDownloadUrl?: string;
+  githubRepoUrl?: string;
+  githubReleaseTag?: string;
+  apkSha256?: string;
+  releaseNotesAr?: string;
+  releaseNotesEn?: string;
   updatedBy?: string;
   updatedAt?: Timestamp;
 }
@@ -488,6 +513,7 @@ export interface CashAgentDoc {
   liquidityIlsMinor: number;
   liquidityUsdMinor: number;
   liquidityJodMinor: number;
+  liquidityEgpMinor?: number;
   settlementDueMinor: number;
   status: 'ACTIVE' | 'SUSPENDED';
 }
@@ -1402,10 +1428,19 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfigDoc = {
   monthlySmsFeeIlsMinor: 500, // 5.00 ILS monthly SMS subscription
   fxUsdToIls: 3.65,
   fxJodToIls: 5.15,
+  fxEgpToIls: 0.072,
   fxSpreadBps: 50,
   globalFxEnabled: true,
-  latestAppVersion: '2026.1.0',
-  minAppVersion: '2026.1.0',
+  latestAppVersion: CURRENT_APP_VERSION,
+  minAppVersion: CURRENT_APP_VERSION,
+  latestVersionCode: CURRENT_VERSION_CODE,
+  minVersionCode: CURRENT_VERSION_CODE,
+  forceUpdateEnabled: true,
+  githubRepoUrl: DEFAULT_GITHUB_REPO_URL,
+  githubReleaseTag: DEFAULT_APP_RELEASE_POLICY.githubReleaseTag,
+  apkDownloadUrl: DEFAULT_APP_RELEASE_POLICY.apkDownloadUrl,
+  releaseNotesAr: DEFAULT_APP_RELEASE_POLICY.releaseNotesAr,
+  releaseNotesEn: DEFAULT_APP_RELEASE_POLICY.releaseNotesEn,
 };
 
 export async function bootstrapSystemDefaults(adminUid: string, adminEmail: string): Promise<void> {
@@ -1742,15 +1777,29 @@ export interface CitizenRegistrationInput {
   fatherName: string;
   grandfatherName: string;
   familyName: string;
+  firstNameEn?: string;
+  fatherNameEn?: string;
+  grandfatherNameEn?: string;
+  familyNameEn?: string;
   nationalId: string;
   birthDate: string;
   gender: 'MALE' | 'FEMALE';
+  nationality?: string;
+  placeOfBirth?: string;
+  maritalStatus?: 'SINGLE' | 'MARRIED' | 'DIVORCED' | 'WIDOWED';
   city: string;
   district: string;
   address: string;
   phoneRaw: string;
   countryCode: string;
   phoneVerified: boolean;
+  country?: 'PS' | 'EG';
+  telecomOperator?: 'JAWWAL' | 'OOREDOO' | 'VODAFONE_EG' | 'ORANGE_EG' | 'ETISALAT_EG' | 'WE_EG' | 'OTHER';
+  employmentStatus?: 'EMPLOYED' | 'SELF_EMPLOYED' | 'BUSINESS_OWNER' | 'STUDENT' | 'UNEMPLOYED' | 'RETIRED';
+  occupation?: string;
+  employerName?: string;
+  sourceOfIncome?: string;
+  preferredLang?: 'ar' | 'en';
   username: string;
   pin4Digits: string;
   smsSubscriptionConsent: boolean;
@@ -1779,6 +1828,14 @@ export async function registerCitizenOnboarding(input: CitizenRegistrationInput)
     .join(' ')
     .slice(0, 150);
 
+  const enParts = [
+    input.firstNameEn?.trim() || '',
+    input.fatherNameEn?.trim() || '',
+    input.grandfatherNameEn?.trim() || '',
+    input.familyNameEn?.trim() || '',
+  ].filter(Boolean);
+  const fullNameEn = enParts.join(' ').slice(0, 240);
+
   const accountNumber = makeAccountNumber(input.uid);
   const walletNumber = makeWalletNumber(input.uid);
   const pinHash = await sha256Hex(`${input.uid}:PIN:${input.pin4Digits}`);
@@ -1799,13 +1856,12 @@ export async function registerCitizenOnboarding(input: CitizenRegistrationInput)
     smsSubscriptionConsent: input.smsSubscriptionConsent,
     balanceInSmsConsent: input.balanceInSmsConsent,
     preferredCurrency: 'ILS',
-    preferredLang: 'ar',
+    preferredLang: input.preferredLang || 'ar',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
 
-  const privateRef = doc(db, 'users', input.uid, 'private', 'profile');
-  batch.set(privateRef, {
+  const privateProfileData: Record<string, unknown> = {
     uid: input.uid,
     firstName: input.firstName.trim().slice(0, 60),
     fatherName: input.fatherName.trim().slice(0, 60),
@@ -1826,7 +1882,25 @@ export async function registerCitizenOnboarding(input: CitizenRegistrationInput)
     selfieUploaded: input.selfieUploaded,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+  };
+
+  if (input.firstNameEn?.trim()) privateProfileData.firstNameEn = input.firstNameEn.trim().slice(0, 60);
+  if (input.fatherNameEn?.trim()) privateProfileData.fatherNameEn = input.fatherNameEn.trim().slice(0, 60);
+  if (input.grandfatherNameEn?.trim()) privateProfileData.grandfatherNameEn = input.grandfatherNameEn.trim().slice(0, 60);
+  if (input.familyNameEn?.trim()) privateProfileData.familyNameEn = input.familyNameEn.trim().slice(0, 60);
+  if (fullNameEn) privateProfileData.fullNameEn = fullNameEn;
+  if (input.nationality?.trim()) privateProfileData.nationality = input.nationality.trim().slice(0, 60);
+  if (input.placeOfBirth?.trim()) privateProfileData.placeOfBirth = input.placeOfBirth.trim().slice(0, 80);
+  if (input.maritalStatus) privateProfileData.maritalStatus = input.maritalStatus;
+  if (input.country) privateProfileData.country = input.country;
+  if (input.telecomOperator) privateProfileData.telecomOperator = input.telecomOperator;
+  if (input.employmentStatus) privateProfileData.employmentStatus = input.employmentStatus;
+  if (input.occupation?.trim()) privateProfileData.occupation = input.occupation.trim().slice(0, 100);
+  if (input.employerName?.trim()) privateProfileData.employerName = input.employerName.trim().slice(0, 140);
+  if (input.sourceOfIncome?.trim()) privateProfileData.sourceOfIncome = input.sourceOfIncome.trim().slice(0, 120);
+
+  const privateRef = doc(db, 'users', input.uid, 'private', 'profile');
+  batch.set(privateRef, privateProfileData);
 
   const dirRef = doc(db, 'directory', accountNumber);
   batch.set(dirRef, {
@@ -1875,7 +1949,7 @@ export async function registerCitizenOnboarding(input: CitizenRegistrationInput)
     updatedAt: serverTimestamp(),
   });
 
-  const currencies: Currency[] = ['ILS', 'USD', 'JOD'];
+  const currencies: Currency[] = ['ILS', 'USD', 'JOD', 'EGP'];
   for (const currency of currencies) {
     const walletId = `${input.uid}_${currency}`;
     batch.set(doc(db, 'wallets', walletId), {
@@ -1915,6 +1989,40 @@ export async function registerCitizenOnboarding(input: CitizenRegistrationInput)
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `users/${input.uid}`);
   }
+}
+
+export async function ensureCitizenFourCurrencyWallets(params: {
+  uid: string;
+  accountNumber: string;
+  walletNumber: string;
+}): Promise<boolean> {
+  const currencies: Currency[] = ['ILS', 'USD', 'JOD', 'EGP'];
+  let createdAny = false;
+  for (const currency of currencies) {
+    const walletId = `${params.uid}_${currency}`;
+    const ref = doc(db, 'wallets', walletId);
+    const snap = await getDoc(ref).catch(() => null);
+    if (!snap || !snap.exists()) {
+      await setDoc(ref, {
+        walletId,
+        uid: params.uid,
+        accountNumber: params.accountNumber,
+        walletNumber: params.walletNumber,
+        currency,
+        personalAvailableMinor: 0,
+        personalReservedMinor: 0,
+        personalPendingMinor: 0,
+        aidAvailableMinor: 0,
+        aidRestrictedMinor: 0,
+        aidReservedMinor: 0,
+        status: 'ACTIVE',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
+      createdAny = true;
+    }
+  }
+  return createdAny;
 }
 
 export async function fetchCitizenKycMedia(uid: string): Promise<KycMediaBundleDoc | null> {
@@ -2690,8 +2798,10 @@ export async function createFreeCashWithdrawalOrder(params: {
     params.currency === 'ILS'
       ? params.agent.liquidityIlsMinor
       : params.currency === 'USD'
-      ? params.agent.liquidityUsdMinor
-      : params.agent.liquidityJodMinor;
+        ? params.agent.liquidityUsdMinor
+        : params.currency === 'EGP'
+          ? (params.agent.liquidityEgpMinor ?? 0)
+          : params.agent.liquidityJodMinor;
   if (params.amountMinor > agentLiquidity) {
     throw new Error('سيولة الوكيل المتاحة لا تغطي مبلغ السحب المطلوب');
   }
@@ -2896,8 +3006,10 @@ export async function adminSettleCashWithdrawalOrder(params: {
         wd.currency === 'ILS'
           ? { liquidityIlsMinor: Math.max(0, ag.liquidityIlsMinor - wd.amountMinor) }
           : wd.currency === 'USD'
-          ? { liquidityUsdMinor: Math.max(0, ag.liquidityUsdMinor - wd.amountMinor) }
-          : { liquidityJodMinor: Math.max(0, ag.liquidityJodMinor - wd.amountMinor) };
+            ? { liquidityUsdMinor: Math.max(0, ag.liquidityUsdMinor - wd.amountMinor) }
+            : wd.currency === 'EGP'
+              ? { liquidityEgpMinor: Math.max(0, (ag.liquidityEgpMinor ?? 0) - wd.amountMinor) }
+              : { liquidityJodMinor: Math.max(0, ag.liquidityJodMinor - wd.amountMinor) };
 
       tx.update(agentRef, {
         ...liquidityField,
@@ -3720,6 +3832,8 @@ export async function executeFxConversion(params: {
   amountMinor: number;
   usdToIls: number;
   jodToIls: number;
+  egpToIls?: number;
+  pairRateOverride?: number;
   spreadBps: number;
 }): Promise<{ txId: string; referenceNumber: string; creditMinor: number }> {
   const quote = calculateFxQuote({
@@ -3728,6 +3842,8 @@ export async function executeFxConversion(params: {
     toCurrency: params.toCurrency,
     usdToIls: params.usdToIls,
     jodToIls: params.jodToIls,
+    egpToIls: params.egpToIls,
+    pairRateOverride: params.pairRateOverride,
     spreadBps: params.spreadBps,
   });
   if (!quote.allowed) {
@@ -4121,8 +4237,10 @@ export async function adminTopUpCashAgentLiquidity(params: {
     params.currency === 'ILS'
       ? { liquidityIlsMinor: params.agent.liquidityIlsMinor + params.amountMinor }
       : params.currency === 'USD'
-      ? { liquidityUsdMinor: params.agent.liquidityUsdMinor + params.amountMinor }
-      : { liquidityJodMinor: params.agent.liquidityJodMinor + params.amountMinor };
+        ? { liquidityUsdMinor: params.agent.liquidityUsdMinor + params.amountMinor }
+        : params.currency === 'EGP'
+          ? { liquidityEgpMinor: (params.agent.liquidityEgpMinor ?? 0) + params.amountMinor }
+          : { liquidityJodMinor: params.agent.liquidityJodMinor + params.amountMinor };
   try {
     await updateDoc(doc(db, 'cash_agents', params.agent.agentId), {
       ...patch,

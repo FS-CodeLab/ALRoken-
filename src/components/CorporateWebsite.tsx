@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
+  Code2,
   Coins,
   Lock,
   MessageCircle,
@@ -15,6 +16,7 @@ import { PremiumButton, PremiumCard, PremiumModal, StatusBadge } from './ui/Rukn
 interface CorporateWebsiteProps {
   onLaunchCitizen: () => void;
   onLaunchAdmin: () => void;
+  onOpenDeveloperPortal?: () => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
   lang: 'ar' | 'en';
@@ -23,6 +25,7 @@ interface CorporateWebsiteProps {
 export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
   onLaunchCitizen,
   onLaunchAdmin,
+  onOpenDeveloperPortal,
   isAuthenticated,
   isAdmin,
   lang,
@@ -33,20 +36,20 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
 
   const faqs = [
     {
-      q: 'كيف أبدأ استخدام محفظة الركن RUKN WALLET؟',
-      a: 'سجّل الدخول بحسابك الموثق، ثم أكمل مراحل التسجيل الخمس (البيانات الشخصية، تأكيد الجوال عبر SMS OTP، تعيين رمز الدخول السريع PIN، ورفع مستندات الهوية KYC). بعد مراجعة الإدارة واعتماد التوثيق تفعل محافظك تلقائياً.',
+      q: 'كيف أبدأ استخدام محفظة نبض كاش NABD CASH؟',
+      a: 'سجّل الدخول بحسابك الموثق، ثم أكمل مراحل التسجيل الخمس (البيانات الشخصية، تأكيد الجوال عبر SMS OTP، تعيين رمز الدخول السريع PIN، ورفع مستندات الهوية KYC). بعد مراجعة الإدارة واعتماد التوثيق تفعل محافظك والخدمات الرقمية تلقائياً.',
     },
     {
-      q: 'ما هي العملات المدعومة وكيف يتم فصل الأرصدة؟',
-      a: 'تدعم المنظومة ثلاث عملات مستقلة: الشيكل (ILS)، الدولار (USD)، والدينار الأردني (JOD). يتم فصل الرصيد الشخصي المتاح عن رصيد المساعدات والرصيد المحجوز والرصيد المقيد عبر دفتر أستاذ محاسبي مزدوج.',
+      q: 'ما هي الخدمات الرقمية المتاحة داخل نبض كاش؟',
+      a: 'تضم نبض كاش ستة أقسام رئيسية: شحن الاتصالات والإنترنت، شحن الألعاب (مثل PUBG وFree Fire وPlayStation)، بطاقات المتاجر والتطبيقات، الاشتراكات الرقمية، خدمات الذكاء الاصطناعي، وخدمات USDT عبر TRC20.',
     },
     {
-      q: 'ما هي رسوم التحويل والسحب النقدي؟',
-      a: 'تعتمد عمولة التحويل نمط EXTRA حيث تضاف فوق المبلغ ويستلم المستفيد المبلغ كاملاً. أما السحب النقدي عبر شبكة الوكلاء المعتمدين فمشمول بسياسة FREE برسوم 0.00 ₪ على المواطن.',
+      q: 'كيف يتم التعامل مع أسعار ومزودي الخدمات؟',
+      a: 'جميع العمليات تتم عبر نبض كاش بأسعار نهائية واضحة قبل التأكيد وبمرجع عملية موحد (NC-*). لا يظهر للمستخدم أي بيانات تقنية داخلية أو تفاصيل لمزودي الربط الخلفي.',
     },
     {
-      q: 'كيف يتم التعامل مع أموال المساعدات والبرامج الممولة خارجياً؟',
-      a: 'تُفصل أموال المساعدات تماماً عن حسابات الشركة التشغيلية، وتخضع كل منحة لسياسات الممول. المساعدات الحرة التي تسمح بالتحويل تحافظ على سلسلة التتبع الأصلية من المصدر حتى المستفيد.',
+      q: 'هل تتوفر بوابة API للتجار والشركات؟',
+      a: 'نعم، توفر نبض كاش بوابة تجار API مؤمّنة بمفاتيح مستقلة وتوقيع HMAC-SHA256 مع توثيق عربي كامل وحدود استخدام لكل تاجر.',
     },
   ];
 
@@ -61,9 +64,10 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
   ];
 
   const currencies = [
-    { code: 'ILS', name: isAr ? 'الشيكل الجديد' : 'Israeli Shekel', symbol: '₪', precision: '2 خانات' },
-    { code: 'USD', name: isAr ? 'الدولار الأمريكي' : 'US Dollar', symbol: '$', precision: '2 خانات' },
-    { code: 'JOD', name: isAr ? 'الدينار الأردني' : 'Jordanian Dinar', symbol: 'د.أ', precision: '3 خانات' },
+    { code: 'ILS', name: isAr ? 'الشيكل الجديد' : 'Israeli Shekel', symbol: '₪', precision: isAr ? '2 خانات' : '2 decimals' },
+    { code: 'USD', name: isAr ? 'الدولار الأمريكي' : 'US Dollar', symbol: '$', precision: isAr ? '2 خانات' : '2 decimals' },
+    { code: 'JOD', name: isAr ? 'الدينار الأردني' : 'Jordanian Dinar', symbol: 'د.أ', precision: isAr ? '3 خانات' : '3 decimals' },
+    { code: 'EGP', name: isAr ? 'الجنيه المصري' : 'Egyptian Pound', symbol: 'ج.م', precision: isAr ? '2 خانات' : '2 decimals' },
   ];
 
   return (
@@ -71,72 +75,76 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
       {/* LUXURY HERO SECTION */}
       <section className="max-w-7xl mx-auto px-4 md:px-6 pt-6 md:pt-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
-          <PremiumCard tone="navy" padding="lg" className="lg:col-span-7 flex flex-col justify-between p-7 sm:p-10 md:p-12">
+          <div className="lg:col-span-7 rounded-3xl bg-gradient-to-br from-[#0F2942] via-[#1D4ED8] to-[#0EA5E9] text-white flex flex-col justify-between p-7 sm:p-10 md:p-12 shadow-xl">
             <div>
-              <div className="flex items-center gap-2.5 mb-4 flex-wrap">
-                <StatusBadge tone="gold" label="AL RUKN WALLET · 2026" />
-                <StatusBadge tone="success" label={isAr ? 'بنية مصرفية مؤمنة' : 'Secured FinTech'} />
-              </div>
+              <p className="text-xs font-bold tracking-wider text-sky-200 uppercase mb-4">
+                NABD CASH · نبض كاش
+              </p>
               <h1
                 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight text-white mb-5 font-tajawal"
                 style={{ textWrap: 'balance' }}
               >
                 {isAr
-                  ? 'محفظتك الرقمية... عالم مالي أكثر سهولة'
-                  : 'Your Digital Wallet... A Simpler Financial World'}
+                  ? 'نبض كاش... عالمك المالي والخدمات الرقمية بين يديك.'
+                  : 'NABD CASH... Your Financial & Digital Services World.'}
               </h1>
-              <p className="text-sm sm:text-base text-white/80 leading-relaxed max-w-2xl mb-8">
+              <p className="text-sm sm:text-base text-sky-50/90 leading-relaxed max-w-2xl mb-8">
                 {isAr
-                  ? 'منظومة الركن المالية تجمع بين المحفظة متعددة العملات (ILS, USD, JOD)، والتحويلات الفورية الآمنة، وبرامج المساعدات، ودفتر الأستاذ المحاسبي المزدوج في تجربة موحدة عالية الاعتمادية.'
-                  : 'AL RUKN WALLET unites multi-currency accounts (ILS, USD, JOD), instant verified transfers, aid disbursements, and double-entry ledger governance in one secure platform.'}
+                  ? 'منصة مالية رقمية متكاملة تجمع المحفظة متعددة العملات، شحن الألعاب والاتصالات، بطاقات المتاجر، الاشتراكات الرقمية، خدمات الذكاء الاصطناعي، وUSDT في تجربة سريعة وآمنة.'
+                  : 'One secure FinTech platform uniting multi-currency wallets, gaming & telecom top-ups, gift cards, subscriptions, AI services, and USDT.'}
               </p>
             </div>
 
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-3">
-                <PremiumButton
-                  variant="gold"
-                  size="lg"
+                <button
+                  type="button"
                   onClick={onLaunchCitizen}
-                  icon={isAr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-sm font-bold transition-colors shadow-lg"
                 >
-                  {isAuthenticated
-                    ? isAr
-                      ? 'فتح محفظة المواطن'
-                      : 'Open Citizen Wallet'
-                    : isAr
-                    ? 'ابدأ وافتح محفظتك الآن'
-                    : 'Start & Open Wallet'}
-                </PremiumButton>
+                  <span>
+                    {isAuthenticated
+                      ? isAr
+                        ? 'فتح محفظة نبض كاش'
+                        : 'Open NABD Wallet'
+                      : isAr
+                      ? 'ابدأ مع نبض كاش الآن'
+                      : 'Start with NABD CASH'}
+                  </span>
+                  {isAr ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                </button>
                 {isAdmin && (
-                  <PremiumButton variant="outline" size="lg" className="text-white border-white/25 hover:bg-white/10" onClick={onLaunchAdmin}>
-                    {isAr ? 'بوابة الإدارة والمدير العام' : 'Admin Portal'}
-                  </PremiumButton>
+                  <button
+                    type="button"
+                    onClick={onLaunchAdmin}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-white/30 hover:bg-white/10 text-white text-sm font-bold transition-colors"
+                  >
+                    {isAr ? 'بوابة الإدارة والموردين' : 'Admin Suite'}
+                  </button>
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-4 pt-6 border-t border-white/10 text-xs">
+              <div className="grid grid-cols-3 gap-4 pt-6 border-t border-white/15 text-xs">
                 <div>
-                  <div className="font-extrabold text-lg font-mono-tabular text-[#D8BD82]">0.00 ₪</div>
-                  <div className="text-white/70">{isAr ? 'رسوم السحب النقدي للمواطن' : 'Citizen Cashout Fee'}</div>
+                  <div className="font-extrabold text-lg font-mono-tabular text-white">6 أقسام</div>
+                  <div className="text-sky-100">{isAr ? 'اتصالات · ألعاب · AI · USDT' : 'Digital Services Hub'}</div>
                 </div>
                 <div>
-                  <div className="font-extrabold text-lg font-mono-tabular text-white">ILS · USD · JOD</div>
-                  <div className="text-white/70">{isAr ? 'فصل دقيق بكل عملة' : 'Isolated Currency Ledgers'}</div>
+                  <div className="font-extrabold text-lg font-mono-tabular text-white">4 عملات</div>
+                  <div className="text-sky-100">{isAr ? 'ILS · USD · JOD · EGP' : 'Multi-Currency'}</div>
                 </div>
                 <div>
-                  <div className="font-extrabold text-lg font-mono-tabular text-white">AES-256</div>
-                  <div className="text-white/70">{isAr ? 'حماية خزنة الأسرار والهوية' : 'Secret Vault & KYC'}</div>
+                  <div className="font-extrabold text-lg font-mono-tabular text-white">HMAC-SHA256</div>
+                  <div className="text-sky-100">{isAr ? 'بوابة تجار API مؤمنة' : 'Merchant API Gateway'}</div>
                 </div>
               </div>
             </div>
-          </PremiumCard>
+          </div>
 
-          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-[#C6A66B]/25 bg-[#0F1E32] min-h-[320px] shadow-xl">
+          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-[#E5E7EB] dark:border-sky-400/25 bg-[#0F2942] min-h-[320px] shadow-xl">
             <img
-              src="/src/assets/images/rukn_hero_vault_1796218108015.jpg"
-              alt="التصميم المعماري الفاخر لمنظومة الركن المالية"
-              referrerPolicy="no-referrer"
+              src="/src/assets/images/nabd_cash_hero_card_1798895308479.jpg"
+              alt="بطاقة وتجربة نبض كاش NABD CASH"
               className="w-full h-full object-cover"
             />
           </div>
@@ -146,13 +154,13 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
       {/* CORE CAPABILITIES */}
       <section id="services" className="max-w-7xl mx-auto px-4 md:px-6 space-y-8">
         <div className="max-w-2xl">
-          <h2 className="text-2xl md:text-3xl font-extrabold text-[#172C46] dark:text-[#F8F7F3] mb-2.5 font-tajawal">
-            {isAr ? 'منظومة متكاملة من الصفر حتى التسوية النهائية' : 'End-to-End Financial Ecosystem'}
+          <h2 className="text-2xl md:text-3xl font-extrabold text-[#0F2942] dark:text-white mb-2.5 font-tajawal">
+            {isAr ? 'منظومة متكاملة من المحفظة حتى بوابة التجار' : 'End-to-End Digital Finance Ecosystem'}
           </h2>
-          <p className="text-sm text-[#718096] dark:text-[#CBD5E1] leading-relaxed">
+          <p className="text-sm text-[#64748B] dark:text-slate-300 leading-relaxed">
             {isAr
-              ? 'تربط RUKN WALLET تطبيق المواطن، لوحة الإدارة، حساب الشركة، وشبكة التجار والوكلاء وواجهة الشركاء API بمحرك مالي وقاعدة بيانات مركزية واحدة.'
-              : 'Connecting Citizen Wallet, Executive Admin Portal, Merchant Network, and Partner APIs over one auditable double-entry ledger.'}
+              ? 'تربط NABD CASH تطبيق المواطن، لوحة الإدارة الديناميكية للموردين والخدمات، دفتر الأستاذ المحاسبي، وبوابة التجار API في بنية واحدة.'
+              : 'Connecting Citizen Wallet, Dynamic Providers & Services Admin Suite, Ledger Engine, and Merchant APIs.'}
           </p>
         </div>
 
@@ -162,8 +170,8 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
               num: '01',
               title: isAr ? 'محافظ متعددة العملات' : 'Multi-Currency Wallets',
               desc: isAr
-                ? 'أرصدة منفصلة للشيكل والدولار والدينار مع فصل المتاح والمحجوز والمقيد والمعلق.'
-                : 'Separate ILS, USD & JOD wallets with strict available, pending & reserved isolation.',
+                ? 'أرصدة منفصلة للشيكل والدولار والدينار والجنيه المصري مع فصل المتاح والمحجوز والمقيد.'
+                : 'Separate ILS, USD, JOD & EGP wallets with strict available, pending & reserved isolation.',
               icon: Wallet,
             },
             {
@@ -216,7 +224,7 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
             {isAr ? 'العملات المعتمدة داخل المحفظة' : 'Supported Wallet Currencies'}
           </h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {currencies.map((c) => (
             <PremiumCard key={c.code} tone="subtle" padding="md" className="flex items-center justify-between">
               <div>
@@ -235,11 +243,10 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
       {/* FEE SCHEDULE & CARD SHOWCASE */}
       <section id="fees" className="max-w-7xl mx-auto px-4 md:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-[#C6A66B]/25 bg-[#0F1E32] shadow-lg">
+          <div className="lg:col-span-5 rounded-3xl overflow-hidden border border-[#E5E7EB] dark:border-sky-400/25 bg-[#0F2942] shadow-lg">
             <img
-              src="/src/assets/images/rukn_card_showcase_1796218108163.jpg"
-              alt="بطاقة الركن الرقمية"
-              referrerPolicy="no-referrer"
+              src="/src/assets/images/nabd_cash_digital_hub_1798895307969.jpg"
+              alt="مركز الخدمات الرقمية والذكاء الاصطناعي في نبض كاش"
               className="w-full h-full object-cover min-h-[280px]"
             />
           </div>
@@ -331,13 +338,13 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
       </section>
 
       {/* QUIET FOOTER */}
-      <footer className="max-w-7xl mx-auto px-4 md:px-6 pt-8 border-t border-[#E2DFD5] dark:border-[#C6A66B]/15 flex flex-wrap items-center justify-between gap-4 text-xs text-[#718096] dark:text-[#94A3B8]">
-        <div>جميع الحقوق محفوظة © AL RUKN WALLET 2026 – الركن</div>
+      <footer className="max-w-7xl mx-auto px-4 md:px-6 pt-8 border-t border-[#E5E7EB] dark:border-sky-400/15 flex flex-wrap items-center justify-between gap-4 text-xs text-[#64748B] dark:text-slate-400">
+        <div>جميع الحقوق محفوظة © NABD CASH – نبض كاش 2027</div>
         <div className="flex items-center gap-5">
-          <button type="button" onClick={() => setLegalModal('privacy')} className="hover:text-[#172C46] dark:hover:text-white">
+          <button type="button" onClick={() => setLegalModal('privacy')} className="hover:text-[#1D4ED8] dark:hover:text-white">
             سياسة الخصوصية
           </button>
-          <button type="button" onClick={() => setLegalModal('terms')} className="hover:text-[#172C46] dark:hover:text-white">
+          <button type="button" onClick={() => setLegalModal('terms')} className="hover:text-[#1D4ED8] dark:hover:text-white">
             الشروط والأحكام
           </button>
           <a href="https://wa.me/970594344675" target="_blank" rel="noreferrer" className="font-mono-tabular">
@@ -353,10 +360,10 @@ export const CorporateWebsite: React.FC<CorporateWebsiteProps> = ({
         size="md"
       >
         <div className="space-y-4">
-          <p className="text-xs leading-relaxed text-[#718096] dark:text-[#CBD5E1]">
+          <p className="text-xs leading-relaxed text-[#64748B] dark:text-slate-300">
             {legalModal === 'privacy'
-              ? 'تعزل منظومة RUKN WALLET 2026 بيانات الهوية الشخصية الحساسة (PII) في مجموعات معزولة ومقيدة الصلاحية، ولا تخزن كلمات المرور أو رموز OTP بصيغة صريحة أبداً، وتمنع تسرب أي مفاتيح API إلى المتصفح.'
-              : 'تخضع كافة العمليات المالية والتسويات لقيود دفتر الأستاذ المحاسبي المزدوج وضوابط التوثيق KYC والتراخيص التشغيلية المعتمدة. لا يسمح بتنفيذ التحويلات أو السحوبات قبل اكتمال التوثيق.'}
+              ? 'تعزل منظومة NABD CASH – نبض كاش بيانات الهوية الشخصية الحساسة (PII) في مجموعات معزولة ومقيدة الصلاحية، وتشفر مفاتيح الموردين داخل الخادم فقط، وتمنع ظهور أي بيانات مزودين أو أسرار للمتصفح أو المواطن.'
+              : 'تخضع كافة العمليات المالية والتسويات لقيود دفتر الأستاذ المحاسبي المزدوج وضوابط التوثيق KYC والرقابة الأمنية. لا يتم تفعيل أي خدمة أو بوابة دفع قبل اجتياز اختبار الاتصال الفعلي.'}
           </p>
           <div className="flex justify-end">
             <PremiumButton variant="primary" size="sm" onClick={() => setLegalModal(null)}>

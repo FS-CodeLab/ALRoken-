@@ -208,7 +208,7 @@ export function ensurePreUpgradeBaselineBackup(): BackupRecordMeta {
     retentionDays: 365,
     systemConfigSummary: {
       baseline: 'RUKN_WALLET_PRE_2026_UPGRADE',
-      preservedIntegrations: ['TWEETSMS', 'PALPAY_V1', 'JAWWALPAY_MPAY'],
+      preservedIntegrations: ['TWEETSMS', 'MERSAL'],
     },
     collectionCounts: {
       schemaCollections: 27,

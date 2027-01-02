@@ -1,0 +1,42 @@
+{
+  "ILS": {
+    "code": "ILS",
+    "nameAr": "شيكل إسرائيلي",
+    "nameEn": "Israeli New Shekel",
+    "symbol": "₪",
+    "decimals": 2,
+    "minorScale": 100,
+    "minorUnitAr": "أغورة",
+    "minorUnitEn": "Agorot"
+  },
+  "USD": {
+    "code": "USD",
+    "nameAr": "دولار أمريكي",
+    "nameEn": "US Dollar",
+    "symbol": "$",
+    "decimals": 2,
+    "minorScale": 100,
+    "minorUnitAr": "سنت",
+    "minorUnitEn": "Cent"
+  },
+  "JOD": {
+    "code": "JOD",
+    "nameAr": "دينار أردني",
+    "nameEn": "Jordanian Dinar",
+    "symbol": "د.أ",
+    "decimals": 3,
+    "minorScale": 1000,
+    "minorUnitAr": "فلس",
+    "minorUnitEn": "Fils"
+  },
+  "EGP": {
+    "code": "EGP",
+    "nameAr": "جنيه مصري",
+    "nameEn": "Egyptian Pound",
+    "symbol": "ج.م",
+    "decimals": 2,
+    "minorScale": 100,
+    "minorUnitAr": "قرش",
+    "minorUnitEn": "Piastre"
+  }
+}

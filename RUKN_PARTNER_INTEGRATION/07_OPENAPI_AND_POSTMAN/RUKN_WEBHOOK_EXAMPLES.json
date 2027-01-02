@@ -1,0 +1,20 @@
+{
+  "signingAlgorithm": "HMAC-SHA256",
+  "headerName": "X-RUKN-Signature",
+  "examples": [
+    {
+      "event": "transfer.settled",
+      "currency": "EGP",
+      "amountMinor": 25000,
+      "reference": "RKN-TX-20270115-001",
+      "status": "SETTLED"
+    },
+    {
+      "event": "deposit.approved",
+      "currency": "ILS",
+      "amountMinor": 50000,
+      "reference": "RKN-DEP-20270115-002",
+      "status": "APPROVED"
+    }
+  ]
+}

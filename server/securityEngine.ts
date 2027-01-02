@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { assertValidExternalHttpsUrl } from './externalWalletBridge.ts';
+import { assertValidExternalHttpsUrl } from './urlSecurity.ts';
 
 const VAULT_FILE_PATH = '/tmp/rukn_secret_vault_v1.enc';
 const SEAL_KEY_FILE = '/tmp/rukn_verified_seal.key';

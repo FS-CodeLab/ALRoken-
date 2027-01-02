@@ -18,22 +18,9 @@ import {
   translateTweetSmsError,
 } from '../server/tweetSms.ts';
 import {
-  ACCEPTANCE_PAYMENT_PATHS,
-  JAWWALPAY_FIREBASE_REF,
-  JAWWALPAY_MPAY_ENDPOINTS,
-  JAWWALPAY_MPAY_OPERATION_MAP,
-  PALPAY_DEFAULT_BASE_URL,
-  PALPAY_V1_ENDPOINTS,
   assertValidExternalHttpsUrl,
-  buildAcceptanceIframePaymentUrl,
-  buildExternalAuthHeaders,
-  inspectMpayCertStatus,
   isPrivateOrReservedHostname,
-  resolveAcceptanceApiUrl,
-  resolveJawwalFirebaseProbeUrl,
-  resolveMpayEndpointUrl,
-  resolvePalPayEndpointUrl,
-} from '../server/externalWalletBridge.ts';
+} from '../server/urlSecurity.ts';
 import {
   buildSingleImagePdf,
   isReceiptEligibleForSuccessModal,
@@ -207,234 +194,18 @@ test('Multi-Currency FX Engine: ILS <-> USD <-> JOD conversions and guards', () 
   assert.equal(ilsToJod.spreadRevenueIlsMinor, 0);
 });
 
-test('PalPay API Bridge: HTTPS SSRF guard & HMAC-SHA256 signing headers', () => {
+test('External Provider HTTPS SSRF guard blocks HTTP, localhost, and private IPs', () => {
   assert.equal(isPrivateOrReservedHostname('127.0.0.1'), true);
   assert.equal(isPrivateOrReservedHostname('10.20.0.5'), true);
   assert.equal(isPrivateOrReservedHostname('192.168.1.10'), true);
   assert.equal(isPrivateOrReservedHostname('169.254.169.254'), true);
-  assert.equal(isPrivateOrReservedHostname('api.palpay.ps'), false);
+  assert.equal(isPrivateOrReservedHostname('api.partner.example'), false);
 
-  assert.throws(() => assertValidExternalHttpsUrl('http://api.palpay.ps/v1/transfers'));
+  assert.throws(() => assertValidExternalHttpsUrl('http://api.partner.example/v1/transfers'));
   assert.throws(() => assertValidExternalHttpsUrl('https://127.0.0.1/transfer'));
   assert.throws(() => assertValidExternalHttpsUrl('https://localhost:3000/transfer'));
-  const okUrl = assertValidExternalHttpsUrl('https://api.palpay.ps/v1/transfers');
-  assert.equal(okUrl.hostname, 'api.palpay.ps');
-
-  const hmacHeaders = buildExternalAuthHeaders({
-    config: {
-      railId: 'rail_palpay',
-      apiEndpoint: 'https://api.palpay.ps/v1/transfers',
-      authMode: 'HMAC_SHA256',
-      apiKey: 'test_palpay_key_123',
-      hmacSecret: 'hmac_secret_abc',
-      updatedAt: '2026-12-02T00:00:00Z',
-    },
-    bodyJson: '{"amountMinor":10000}',
-    timestampSec: '1700000000',
-    idempotencyKey: 'idem_123',
-  });
-  assert.equal(hmacHeaders.Authorization, 'Bearer test_palpay_key_123');
-  assert.equal(hmacHeaders['Idempotency-Key'], 'idem_123');
-  assert.equal(hmacHeaders['X-Rukn-Timestamp'], '1700000000');
-  assert.equal(hmacHeaders['X-Rukn-Signature']?.length, 64);
-
-  const customHdr = buildExternalAuthHeaders({
-    config: {
-      railId: 'rail_palpay',
-      apiEndpoint: 'https://api.palpay.ps/v1/transfers',
-      authMode: 'API_KEY_HEADER',
-      headerName: 'X-PalPay-Key',
-      apiKey: 'palpay_secret_99',
-      updatedAt: '2026-12-02T00:00:00Z',
-    },
-    bodyJson: '{}',
-    timestampSec: '1700000001',
-  });
-  assert.equal(customHdr['X-PalPay-Key'], 'palpay_secret_99');
-  assert.equal(customHdr.Authorization, undefined);
-
-  const prePayUrl = resolvePalPayEndpointUrl(
-    PALPAY_DEFAULT_BASE_URL,
-    PALPAY_V1_ENDPOINTS.prePayToFriend
-  );
-  assert.equal(
-    prePayUrl.toString(),
-    'https://mahfazatim2.palpay.ps/api/v1.0/palpayaccount/prePayToFriendTransfer'
-  );
-
-  const palpayV1Headers = buildExternalAuthHeaders({
-    config: {
-      railId: 'rail_palpay',
-      apiEndpoint: PALPAY_DEFAULT_BASE_URL,
-      authMode: 'PALPAY_V1',
-      apiKey: 'auth_tok_777',
-      palpayUserToken: 'user_tok_888',
-      palpaySource: 'ANDROID',
-      palpayHisabiVer: '4.12.0',
-      palpayDeviceUdid: 'udid-1234',
-      updatedAt: '2026-12-02T00:00:00Z',
-    },
-    bodyJson: '{"amountMinor":1000}',
-    timestampSec: '1700000002',
-    idempotencyKey: 'idem_palpay_1',
-  });
-  assert.equal(palpayV1Headers.Authorization, 'Bearer auth_tok_777');
-  assert.equal(palpayV1Headers.AuthToken, 'auth_tok_777');
-  assert.equal(palpayV1Headers['X-PALPAY-UserToken'], 'user_tok_888');
-  assert.equal(palpayV1Headers['X-PALPAY-Source'], 'ANDROID');
-  assert.equal(palpayV1Headers['X-HISABI-VER'], '4.12.0');
-  assert.equal(palpayV1Headers['X-MBS-Udid'], 'udid-1234');
-});
-
-test('Jawwal Pay API Bridge: Merchant ID header, HMAC-SHA256 signing & SSRF guard (placeholder host)', () => {
-  assert.throws(() => assertValidExternalHttpsUrl('http://partner-gateway.example.com/v1/transfers'));
-  assert.throws(() => assertValidExternalHttpsUrl('https://10.0.0.5/v1/transfers'));
-  assert.throws(() => assertValidExternalHttpsUrl('https://localhost/v1/transfers'));
-
-  const placeholderUrl = assertValidExternalHttpsUrl('https://partner-gateway.example.com/v1/transfers');
-  assert.equal(placeholderUrl.hostname, 'partner-gateway.example.com');
-
-  const jawwalHeaders = buildExternalAuthHeaders({
-    config: {
-      railId: 'rail_jawwalpay',
-      apiEndpoint: 'https://partner-gateway.example.com/v1/transfers',
-      authMode: 'HMAC_SHA256',
-      merchantId: 'MRC-JWP-1042',
-      apiKey: 'jwp_test_api_key_placeholder',
-      hmacSecret: 'jwp_hmac_secret_placeholder',
-      updatedAt: '2026-12-03T00:00:00Z',
-    },
-    bodyJson: '{"amountMinor":5000,"currency":"ILS"}',
-    timestampSec: '1764758400',
-    idempotencyKey: 'idem_jwp_1',
-  });
-  assert.equal(jawwalHeaders.Authorization, 'Bearer jwp_test_api_key_placeholder');
-  assert.equal(jawwalHeaders['X-Merchant-Id'], 'MRC-JWP-1042');
-  assert.equal(jawwalHeaders['X-Rukn-Timestamp'], '1764758400');
-  assert.equal(jawwalHeaders['Idempotency-Key'], 'idem_jwp_1');
-  assert.equal(jawwalHeaders['X-Rukn-Signature']?.length, 64);
-});
-
-test('Jawwal Pay MPAY Gateway: 14 operations allowlist, URL resolution, certs & MPAY headers', () => {
-  const expectedOps = [
-    'SIGN_IN_API',
-    'SIGN_IN_CHALLENGE_API',
-    'SYS_CONFIG_API',
-    'VERIFY_MOBILE',
-    'ROOTS_TOKEN',
-    'PAYMENT_DETAILS',
-    'CreatePayment',
-    'ConfirmPayment',
-    'InitiatePayment',
-    'PayBill',
-    'MobileCashout',
-    'GetOpenInvoices',
-    'RefillTopup',
-    'TransactionsReport',
-  ];
-  assert.equal(Object.keys(JAWWALPAY_MPAY_OPERATION_MAP).length, 14);
-  for (const op of expectedOps) {
-    assert.ok(JAWWALPAY_MPAY_OPERATION_MAP[op], `Missing MPAY operation ${op}`);
-  }
-
-  const verifyUrl = resolveMpayEndpointUrl('https://partner-gateway.example.com/mpay', 'VERIFY_MOBILE');
-  assert.equal(verifyUrl.toString(), 'https://partner-gateway.example.com/mpay/VERIFY_MOBILE');
-  const confirmUrl = resolveMpayEndpointUrl(
-    'https://partner-gateway.example.com/mpay',
-    JAWWALPAY_MPAY_ENDPOINTS.confirmPayment
-  );
-  assert.equal(confirmUrl.toString(), 'https://partner-gateway.example.com/mpay/ConfirmPayment');
-  assert.throws(() => resolveMpayEndpointUrl('http://partner-gateway.example.com/mpay', 'InitiatePayment'));
-  assert.throws(() => resolveMpayEndpointUrl('https://127.0.0.1/mpay', 'InitiatePayment'));
-
-  const mpayHeaders = buildExternalAuthHeaders({
-    config: {
-      railId: 'rail_jawwalpay',
-      apiEndpoint: 'https://partner-gateway.example.com/mpay',
-      authMode: 'JAWWALPAY_MPAY',
-      merchantId: 'MRC-MPAY-2026',
-      apiKey: 'mpay_api_key_placeholder',
-      hmacSecret: 'mpay_hmac_placeholder',
-      mpayRootsToken: 'roots_tok_placeholder',
-      mpayWorkflow: 'INITIATE_CONFIRM',
-      updatedAt: '2026-12-03T00:00:00Z',
-    },
-    bodyJson: '{"mobileNumber":"0599000000"}',
-    timestampSec: '1764758500',
-    idempotencyKey: 'idem_mpay_99',
-  });
-  assert.equal(mpayHeaders['X-Payment-Gateway'], 'MPAY');
-  assert.equal(mpayHeaders['X-ROOTS-TOKEN'], 'roots_tok_placeholder');
-  assert.equal(mpayHeaders['X-Merchant-Id'], 'MRC-MPAY-2026');
-  assert.equal(mpayHeaders['X-Api-Key'], 'mpay_api_key_placeholder');
-  assert.equal(mpayHeaders['Idempotency-Key'], 'idem_mpay_99');
-  assert.equal(mpayHeaders['X-Rukn-Signature']?.length, 64);
-
-  const certInfo = inspectMpayCertStatus();
-  assert.equal(certInfo.gateway, 'MPAY');
-  assert.equal(typeof certInfo.mpayPublicCertConfigured, 'boolean');
-  assert.equal(typeof certInfo.mpayNcepCertConfigured, 'boolean');
-
-  assert.equal(JAWWALPAY_FIREBASE_REF.projectId, 'elnapay-80533');
-  assert.equal(JAWWALPAY_FIREBASE_REF.appId, '1:640825097044:android:3f79ff28e0187a87e3a6c1');
-  assert.equal(JAWWALPAY_FIREBASE_REF.databaseUrl, 'https://elnapay-80533.firebaseio.com');
-  assert.equal(JAWWALPAY_FIREBASE_REF.storageBucket, 'elnapay-80533.appspot.com');
-
-  const fbProbeUrl = resolveJawwalFirebaseProbeUrl(JAWWALPAY_FIREBASE_REF.databaseUrl);
-  assert.equal(fbProbeUrl.toString(), 'https://elnapay-80533.firebaseio.com/.json?shallow=true');
-  assert.throws(() => resolveJawwalFirebaseProbeUrl('http://elnapay-80533.firebaseio.com'));
-  assert.throws(() => resolveJawwalFirebaseProbeUrl('https://127.0.0.1/.json'));
-  assert.throws(() => resolveJawwalFirebaseProbeUrl('https://evil.example.com/.json'));
-
-  // Acceptance Iframe exact payment path normalization & guards
-  assert.equal(
-    ACCEPTANCE_PAYMENT_PATHS.iframePathTemplate,
-    '/api/acceptance/iframes/{IframeID}?payment_token={PaymentKey}'
-  );
-  const iframeFromRoot = buildAcceptanceIframePaymentUrl({
-    baseUrl: 'https://partner-gateway.example.com',
-    iframeId: '842105',
-    paymentKey: 'ZXJ0_PAYMENT_KEY_123456',
-  });
-  assert.equal(
-    iframeFromRoot.toString(),
-    'https://partner-gateway.example.com/api/acceptance/iframes/842105?payment_token=ZXJ0_PAYMENT_KEY_123456'
-  );
-  // Prevent /api/api duplication when caller passes https://host/api
-  const iframeFromApiPath = buildAcceptanceIframePaymentUrl({
-    baseUrl: 'https://partner-gateway.example.com/api/',
-    iframeId: '842105',
-    paymentKey: 'ZXJ0_PAYMENT_KEY_123456',
-  });
-  assert.equal(
-    iframeFromApiPath.toString(),
-    'https://partner-gateway.example.com/api/acceptance/iframes/842105?payment_token=ZXJ0_PAYMENT_KEY_123456'
-  );
-  assert.equal(
-    resolveAcceptanceApiUrl('https://partner-gateway.example.com/api', ACCEPTANCE_PAYMENT_PATHS.paymentKeys).toString(),
-    'https://partner-gateway.example.com/api/acceptance/payment_keys'
-  );
-  assert.throws(() =>
-    buildAcceptanceIframePaymentUrl({
-      baseUrl: 'http://partner-gateway.example.com',
-      iframeId: '842105',
-      paymentKey: 'ZXJ0_PAYMENT_KEY_123456',
-    })
-  );
-  assert.throws(() =>
-    buildAcceptanceIframePaymentUrl({
-      baseUrl: 'https://partner-gateway.example.com',
-      iframeId: '../admin',
-      paymentKey: 'ZXJ0_PAYMENT_KEY_123456',
-    })
-  );
-  assert.throws(() =>
-    buildAcceptanceIframePaymentUrl({
-      baseUrl: 'https://partner-gateway.example.com',
-      iframeId: '842105',
-      paymentKey: 'short',
-    })
-  );
+  const okUrl = assertValidExternalHttpsUrl('https://api.partner.example/v1/transfers');
+  assert.equal(okUrl.hostname, 'api.partner.example');
 });
 
 test('Transaction Success Modal Guard & Sensitive Identifier Masking', () => {

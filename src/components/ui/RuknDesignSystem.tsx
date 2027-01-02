@@ -290,7 +290,7 @@ export const BalanceCard: React.FC<BalanceCardProps> = ({
 };
 
 export interface CurrencyCardProps {
-  currency: 'ILS' | 'USD' | 'JOD';
+  currency: 'ILS' | 'USD' | 'JOD' | 'EGP';
   label: string;
   symbol: string;
   formattedAvailable: string;
@@ -889,15 +889,16 @@ export const FilterPanel: React.FC<{
 );
 
 export const CurrencySelector: React.FC<{
-  value: 'ILS' | 'USD' | 'JOD';
-  onChange: (currency: 'ILS' | 'USD' | 'JOD') => void;
-  currencies?: Array<'ILS' | 'USD' | 'JOD'>;
+  value: 'ILS' | 'USD' | 'JOD' | 'EGP';
+  onChange: (currency: 'ILS' | 'USD' | 'JOD' | 'EGP') => void;
+  currencies?: Array<'ILS' | 'USD' | 'JOD' | 'EGP'>;
   className?: string;
-}> = ({ value, onChange, currencies = ['ILS', 'USD', 'JOD'], className = '' }) => {
-  const labels: Record<'ILS' | 'USD' | 'JOD', string> = {
+}> = ({ value, onChange, currencies = ['ILS', 'USD', 'JOD', 'EGP'], className = '' }) => {
+  const labels: Record<'ILS' | 'USD' | 'JOD' | 'EGP', string> = {
     ILS: 'ILS (₪)',
     USD: 'USD ($)',
     JOD: 'JOD (د.أ)',
+    EGP: 'EGP (ج.م)',
   };
   return (
     <div

@@ -1,0 +1,2133 @@
+RUKN WALLET
+دليل التكامل الكامل مع Maalchat IPS
+
+إصدار المستند: مرجع مبني على RUKN_WALLET_Expanded_Integration_v1.1.zip وملفات تدقيق أرشيف مالشات.
+
+تنبيه نطاق: الأرشيف مالشات هو سورس تطبيق عميل Android، وليس سورس RUKN WALLET. عناوين IPS الظاهرة هي مسارات Backend وسيطة لدى Maalchat، وليست بالضرورة واجهات IPS مباشرة لدى البنوك أو مشغل المقاصة.
+
+
+1) ملخص تنفيذي
+
+المشروع يحتوي على وحدة تكامل Node.js مستقلة تتضمن عميل API، وظائف تشفير، builders لطلبات IPS، فحص اتصال قراءة فقط، واختبارات محلية. الحزمة لا تحتوي على بيانات اعتماد حقيقية أو عنوان Sandbox مؤكد أو استجابات حية من الخادم.
+
+
+2) إعدادات الاتصال
+
+REST API Base URL المرصود: https://apiproduction.maalchat.ps/rest/
+
+Chat REST API المرصود: https://chat.maalchat.ps/api/v1/
+
+Chat media host: https://chat.maalchat.ps
+
+Chat socket المرصود: ws://chat.maalchat.ps/ws (غير مشفر؛ لا تستخدمه لقنوات مالية أو بيانات حساسة).
+
+Headers: Authorization-Token: <TOKEN> ؛ User-Agent: Maalchat Android V5.1.2-82 ؛ Accept-Language: ar ؛ Content-Type: application/json.
+
+مهلة Node integration الافتراضية: 30000 ms. في تقرير تطبيق Android، مهلات عميل JSON كانت قرابة 60 ثانية، وعميل الخدمات الخارجية 30 ثانية.
+
+متغيرات البيئة: MAALCHAT_API_BASE_URL, MAALCHAT_AUTH_TOKEN, MAALCHAT_RSA_PUBLIC_KEY, MAALCHAT_USER_AGENT, MAALCHAT_ACCEPT_LANGUAGE, MAALCHAT_TIMEOUT_MS, MAALCHAT_PAGE_QUERY_KEY.
+
+لا تضع Token أو RSA private key في Excel/Word/Frontend/Git. ملف .env.example يحوي أسماء الإعدادات فقط.
+
+
+3) المصادقة
+
+التطبيق يستعمل Header باسم Authorization-Token وليس Authorization: Bearer وفق interceptor المرصود. Login response model يتضمن authToken وفق تقرير التدقيق. لا يوجد مسار refresh-token مثبت في ملفات الخدمة. HTTP 401 يعامل كجلسة منتهية. لا تنقل آلية Maalchat-Token الخاصة بالتسجيل أو اشتقاق MD5 إلى RUKN.
+
+
+4) قائمة مسارات API
+
+- [GET] control/versions/android
+  URL: https://apiproduction.maalchat.ps/rest/control/versions/android
+  الخدمة: AppUpdateStatusService
+
+- [DELETE] my-bills/{bill-id}/
+  URL: https://apiproduction.maalchat.ps/rest/my-bills/{bill-id}/
+  الخدمة: BillPaymentService
+
+- [GET] bill-payments/biller-cats
+  URL: https://apiproduction.maalchat.ps/rest/bill-payments/biller-cats
+  الخدمة: BillPaymentService
+
+- [GET] bill-payments/billers/{biller-id}/services
+  URL: https://apiproduction.maalchat.ps/rest/bill-payments/billers/{biller-id}/services
+  الخدمة: BillPaymentService
+
+- [GET] bill-payments/categories/{category-id}/billers
+  URL: https://apiproduction.maalchat.ps/rest/bill-payments/categories/{category-id}/billers
+  الخدمة: BillPaymentService
+
+- [GET] emr/get-emr-history
+  URL: https://apiproduction.maalchat.ps/rest/emr/get-emr-history
+  الخدمة: BillPaymentService
+
+- [GET] mobile-recharge/get-carriers
+  URL: https://apiproduction.maalchat.ps/rest/mobile-recharge/get-carriers
+  الخدمة: BillPaymentService
+
+- [GET] mobile-recharge/get-config/{service-id}
+  URL: https://apiproduction.maalchat.ps/rest/mobile-recharge/get-config/{service-id}
+  الخدمة: BillPaymentService
+
+- [GET] mobile-recharge/get-prepaid-billers
+  URL: https://apiproduction.maalchat.ps/rest/mobile-recharge/get-prepaid-billers
+  الخدمة: BillPaymentService
+
+- [GET] my-bills/user-billing-services
+  URL: https://apiproduction.maalchat.ps/rest/my-bills/user-billing-services
+  الخدمة: BillPaymentService
+
+- [GET] my-bills/{bill-id}/details
+  URL: https://apiproduction.maalchat.ps/rest/my-bills/{bill-id}/details
+  الخدمة: BillPaymentService
+
+- [POST] emr/add-payment
+  URL: https://apiproduction.maalchat.ps/rest/emr/add-payment
+  الخدمة: BillPaymentService
+
+- [POST] emr/query-account
+  URL: https://apiproduction.maalchat.ps/rest/emr/query-account
+  الخدمة: BillPaymentService
+
+- [POST] mobile-recharge/esadad-prepaid-payment
+  URL: https://apiproduction.maalchat.ps/rest/mobile-recharge/esadad-prepaid-payment
+  الخدمة: BillPaymentService
+
+- [POST] mobile-recharge/esadad-prepaid-payment-validation
+  URL: https://apiproduction.maalchat.ps/rest/mobile-recharge/esadad-prepaid-payment-validation
+  الخدمة: BillPaymentService
+
+- [POST] mobile-recharge/prepaid-with-cat-payment
+  URL: https://apiproduction.maalchat.ps/rest/mobile-recharge/prepaid-with-cat-payment
+  الخدمة: BillPaymentService
+
+- [POST] mobile-recharge/prepaid-with-cat-validation
+  URL: https://apiproduction.maalchat.ps/rest/mobile-recharge/prepaid-with-cat-validation
+  الخدمة: BillPaymentService
+
+- [POST] mobile-recharge/recharge
+  URL: https://apiproduction.maalchat.ps/rest/mobile-recharge/recharge
+  الخدمة: BillPaymentService
+
+- [POST] my-bills
+  URL: https://apiproduction.maalchat.ps/rest/my-bills
+  الخدمة: BillPaymentService
+
+- [POST] my-bills/due-bills
+  URL: https://apiproduction.maalchat.ps/rest/my-bills/due-bills
+  الخدمة: BillPaymentService
+
+- [POST] my-bills/otp
+  URL: https://apiproduction.maalchat.ps/rest/my-bills/otp
+  الخدمة: BillPaymentService
+
+- [POST] my-bills/pay
+  URL: https://apiproduction.maalchat.ps/rest/my-bills/pay
+  الخدمة: BillPaymentService
+
+- [PUT] my-bills/{bill-id}/nickname
+  URL: https://apiproduction.maalchat.ps/rest/my-bills/{bill-id}/nickname
+  الخدمة: BillPaymentService
+
+- [POST] chats/insert-chat-message
+  URL: https://apiproduction.maalchat.ps/rest/chats/insert-chat-message
+  الخدمة: ChatService
+
+- [POST] messages/ejabberd/delivery
+  URL: https://apiproduction.maalchat.ps/rest/messages/ejabberd/delivery
+  الخدمة: ChatService
+
+- [GET] chats/rooms
+  URL: https://apiproduction.maalchat.ps/rest/chats/rooms
+  الخدمة: ChatsService
+
+- [GET] rooms/{roomId}/messages
+  URL: https://apiproduction.maalchat.ps/rest/rooms/{roomId}/messages
+  الخدمة: ChatsService
+
+- [POST] chat/room/single
+  URL: https://apiproduction.maalchat.ps/rest/chat/room/single
+  الخدمة: ChatsService
+
+- [POST] chat/rooms/{roomId}/upload
+  URL: https://apiproduction.maalchat.ps/rest/chat/rooms/{roomId}/upload
+  الخدمة: ChatsService
+
+- [POST] user/v2/contacts/sync
+  URL: https://apiproduction.maalchat.ps/rest/user/v2/contacts/sync
+  الخدمة: ContactsService
+
+- [DELETE] payment/cards/{cardId}
+  URL: https://apiproduction.maalchat.ps/rest/payment/cards/{cardId}
+  الخدمة: CreditCardService
+
+- [GET] payment/cards
+  URL: https://apiproduction.maalchat.ps/rest/payment/cards
+  الخدمة: CreditCardService
+
+- [POST] payment/cards
+  URL: https://apiproduction.maalchat.ps/rest/payment/cards
+  الخدمة: CreditCardService
+
+- [POST] payment/intent/confirm
+  URL: https://apiproduction.maalchat.ps/rest/payment/intent/confirm
+  الخدمة: CreditCardService
+
+- [POST] payment/intent/{cardID}
+  URL: https://apiproduction.maalchat.ps/rest/payment/intent/{cardID}
+  الخدمة: CreditCardService
+
+- [GET] brands
+  URL: https://apiproduction.maalchat.ps/rest/brands
+  الخدمة: DigitalVouchersService
+
+- [GET] brands
+  URL: https://apiproduction.maalchat.ps/rest/brands
+  الخدمة: DigitalVouchersService
+
+- [GET] brands/categories
+  URL: https://apiproduction.maalchat.ps/rest/brands/categories
+  الخدمة: DigitalVouchersService
+
+- [GET] brands/{brand-id}/v2/stores
+  URL: https://apiproduction.maalchat.ps/rest/brands/{brand-id}/v2/stores
+  الخدمة: DigitalVouchersService
+
+- [GET] brands/{brandId}
+  URL: https://apiproduction.maalchat.ps/rest/brands/{brandId}
+  الخدمة: DigitalVouchersService
+
+- [GET] brands/{brandId}/vouchers
+  URL: https://apiproduction.maalchat.ps/rest/brands/{brandId}/vouchers
+  الخدمة: DigitalVouchersService
+
+- [GET] vouchers/get-purchased-voucher-qr/{purchased_id}
+  URL: https://apiproduction.maalchat.ps/rest/vouchers/get-purchased-voucher-qr/{purchased_id}
+  الخدمة: DigitalVouchersService
+
+- [GET] vouchers/purchases
+  URL: https://apiproduction.maalchat.ps/rest/vouchers/purchases
+  الخدمة: DigitalVouchersService
+
+- [GET] vouchers/purchases-donation
+  URL: https://apiproduction.maalchat.ps/rest/vouchers/purchases-donation
+  الخدمة: DigitalVouchersService
+
+- [GET] vouchers/{voucherId}
+  URL: https://apiproduction.maalchat.ps/rest/vouchers/{voucherId}
+  الخدمة: DigitalVouchersService
+
+- [POST] vouchers/purchases/{voucher-id}
+  URL: https://apiproduction.maalchat.ps/rest/vouchers/purchases/{voucher-id}
+  الخدمة: DigitalVouchersService
+
+- [GET] json
+  URL: https://apiproduction.maalchat.ps/rest/json
+  الخدمة: IPApiLocationServices
+
+- [GET] user
+  URL: https://apiproduction.maalchat.ps/rest/user
+  الخدمة: MaalchatAuthenticationService
+
+- [GET] user/additional-info-data
+  URL: https://apiproduction.maalchat.ps/rest/user/additional-info-data
+  الخدمة: MaalchatAuthenticationService
+
+- [GET] user/userSignupStatus
+  URL: https://apiproduction.maalchat.ps/rest/user/userSignupStatus
+  الخدمة: MaalchatAuthenticationService
+
+- [POST] auth/v1/change-password
+  URL: https://apiproduction.maalchat.ps/rest/auth/v1/change-password
+  الخدمة: MaalchatAuthenticationService
+
+- [POST] auth/v1/fast-login
+  URL: https://apiproduction.maalchat.ps/rest/auth/v1/fast-login
+  الخدمة: MaalchatAuthenticationService
+
+- [POST] auth/v1/forget-password
+  URL: https://apiproduction.maalchat.ps/rest/auth/v1/forget-password
+  الخدمة: MaalchatAuthenticationService
+
+- [POST] auth/v1/set-user-password
+  URL: https://apiproduction.maalchat.ps/rest/auth/v1/set-user-password
+  الخدمة: MaalchatAuthenticationService
+
+- [POST] auth/v1/validate-password
+  URL: https://apiproduction.maalchat.ps/rest/auth/v1/validate-password
+  الخدمة: MaalchatAuthenticationService
+
+- [POST] auth/v3/log-in
+  URL: https://apiproduction.maalchat.ps/rest/auth/v3/log-in
+  الخدمة: MaalchatAuthenticationService
+
+- [POST] auth/v4/sign-up
+  URL: https://apiproduction.maalchat.ps/rest/auth/v4/sign-up
+  الخدمة: MaalchatAuthenticationService
+
+- [PUT] user/change-user-password
+  URL: https://apiproduction.maalchat.ps/rest/user/change-user-password
+  الخدمة: MaalchatAuthenticationService
+
+- [PUT] user/update-user-password
+  URL: https://apiproduction.maalchat.ps/rest/user/update-user-password
+  الخدمة: MaalchatAuthenticationService
+
+- [PUT] user/updateUserProfile
+  URL: https://apiproduction.maalchat.ps/rest/user/updateUserProfile
+  الخدمة: MaalchatAuthenticationService
+
+- [PUT] user/v2
+  URL: https://apiproduction.maalchat.ps/rest/user/v2
+  الخدمة: MaalchatAuthenticationService
+
+- [GET] money-transfers/charges/{charge-id}
+  URL: https://apiproduction.maalchat.ps/rest/money-transfers/charges/{charge-id}
+  الخدمة: MoneyTransferService
+  ملاحظة: Internal Maalchat wallet transfer route
+
+- [GET] money-transfers/details/{request-id}
+  URL: https://apiproduction.maalchat.ps/rest/money-transfers/details/{request-id}
+  الخدمة: MoneyTransferService
+  ملاحظة: Internal Maalchat wallet transfer route
+
+- [GET] money-transfers/notifications/{notification-id}
+  URL: https://apiproduction.maalchat.ps/rest/money-transfers/notifications/{notification-id}
+  الخدمة: MoneyTransferService
+  ملاحظة: Internal Maalchat wallet transfer route
+
+- [POST] money-requests
+  URL: https://apiproduction.maalchat.ps/rest/money-requests
+  الخدمة: MoneyTransferService
+  ملاحظة: Internal Maalchat wallet transfer route
+
+- [POST] money-transfers/q-pay/transfer
+  URL: https://apiproduction.maalchat.ps/rest/money-transfers/q-pay/transfer
+  الخدمة: MoneyTransferService
+  ملاحظة: Internal Maalchat wallet transfer route
+
+- [POST] money-transfers/v2/direct/transfer
+  URL: https://apiproduction.maalchat.ps/rest/money-transfers/v2/direct/transfer
+  الخدمة: MoneyTransferService
+  ملاحظة: Internal Maalchat wallet transfer route
+
+- [PUT] money-transfers/{request-id}/{RESPONSE}
+  URL: https://apiproduction.maalchat.ps/rest/money-transfers/{request-id}/{RESPONSE}
+  الخدمة: MoneyTransferService
+  ملاحظة: Internal Maalchat wallet transfer route
+
+- [POST] files/v2/profilepictures/upload
+  URL: https://apiproduction.maalchat.ps/rest/files/v2/profilepictures/upload
+  الخدمة: UploadImageService
+
+- [POST] image-upload/errors/insert
+  URL: https://apiproduction.maalchat.ps/rest/image-upload/errors/insert
+  الخدمة: UploadImageService
+
+- [POST] user/v2/faceImage/upload
+  URL: https://apiproduction.maalchat.ps/rest/user/v2/faceImage/upload
+  الخدمة: UploadImageService
+
+- [POST] user/v2/identityImages/upload
+  URL: https://apiproduction.maalchat.ps/rest/user/v2/identityImages/upload
+  الخدمة: UploadImageService
+
+- [POST] user/blocklist
+  URL: https://apiproduction.maalchat.ps/rest/user/blocklist
+  الخدمة: UserBlockService
+
+- [DELETE] user/ips/account-delete
+  URL: https://apiproduction.maalchat.ps/rest/user/ips/account-delete
+  الخدمة: UserProfileService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [DELETE] user/ips/delete-beneficary/{beneficiary_id}
+  URL: https://apiproduction.maalchat.ps/rest/user/ips/delete-beneficary/{beneficiary_id}
+  الخدمة: UserProfileService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [DELETE] user/logout
+  URL: https://apiproduction.maalchat.ps/rest/user/logout
+  الخدمة: UserProfileService
+
+- [GET] public/areas
+  URL: https://apiproduction.maalchat.ps/rest/public/areas
+  الخدمة: UserProfileService
+
+- [GET] public/preferences
+  URL: https://apiproduction.maalchat.ps/rest/public/preferences
+  الخدمة: UserProfileService
+
+- [GET] user
+  URL: https://apiproduction.maalchat.ps/rest/user
+  الخدمة: UserProfileService
+
+- [GET] user/contacts/search
+  URL: https://apiproduction.maalchat.ps/rest/user/contacts/search
+  الخدمة: UserProfileService
+
+- [GET] user/get-generated-qr/{qrcode}
+  URL: https://apiproduction.maalchat.ps/rest/user/get-generated-qr/{qrcode}
+  الخدمة: UserProfileService
+
+- [GET] user/juser
+  URL: https://apiproduction.maalchat.ps/rest/user/juser
+  الخدمة: UserProfileService
+
+- [GET] user/search/{phone}
+  URL: https://apiproduction.maalchat.ps/rest/user/search/{phone}
+  الخدمة: UserProfileService
+
+- [GET] user/{userId}
+  URL: https://apiproduction.maalchat.ps/rest/user/{userId}
+  الخدمة: UserProfileService
+
+- [POST] user/consume-qr-voucher
+  URL: https://apiproduction.maalchat.ps/rest/user/consume-qr-voucher
+  الخدمة: UserProfileService
+
+- [POST] user/fetch-qr_data
+  URL: https://apiproduction.maalchat.ps/rest/user/fetch-qr_data
+  الخدمة: UserProfileService
+
+- [POST] user/generate-qr
+  URL: https://apiproduction.maalchat.ps/rest/user/generate-qr
+  الخدمة: UserProfileService
+
+- [POST] user/ips/register
+  URL: https://apiproduction.maalchat.ps/rest/user/ips/register
+  الخدمة: UserProfileService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [PUT] user/approveUserMediaUsage
+  URL: https://apiproduction.maalchat.ps/rest/user/approveUserMediaUsage
+  الخدمة: UserProfileService
+
+- [PUT] user/fcmToken
+  URL: https://apiproduction.maalchat.ps/rest/user/fcmToken
+  الخدمة: UserProfileService
+
+- [PUT] user/ips/update-account
+  URL: https://apiproduction.maalchat.ps/rest/user/ips/update-account
+  الخدمة: UserProfileService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [PUT] user/ips/update-beneficiary
+  URL: https://apiproduction.maalchat.ps/rest/user/ips/update-beneficiary
+  الخدمة: UserProfileService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [PUT] user/settings
+  URL: https://apiproduction.maalchat.ps/rest/user/settings
+  الخدمة: UserProfileService
+
+- [GET] friends/suggested
+  URL: https://apiproduction.maalchat.ps/rest/friends/suggested
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] ips/get-ips-banks
+  URL: https://apiproduction.maalchat.ps/rest/ips/get-ips-banks
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] ips/get-ips-request/{id}
+  URL: https://apiproduction.maalchat.ps/rest/ips/get-ips-request/{id}
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] ips/get-ips-requests-list
+  URL: https://apiproduction.maalchat.ps/rest/ips/get-ips-requests-list
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] ips/get-ips-sendmoney-reasons
+  URL: https://apiproduction.maalchat.ps/rest/ips/get-ips-sendmoney-reasons
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] ips/get-others-refund-requests-list
+  URL: https://apiproduction.maalchat.ps/rest/ips/get-others-refund-requests-list
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] ips/get-refund-requests-list
+  URL: https://apiproduction.maalchat.ps/rest/ips/get-refund-requests-list
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] ips/get-send-money-data
+  URL: https://apiproduction.maalchat.ps/rest/ips/get-send-money-data
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] money-transfers/charges/{charge-id}
+  URL: https://apiproduction.maalchat.ps/rest/money-transfers/charges/{charge-id}
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] money-transfers/details/{request-id}
+  URL: https://apiproduction.maalchat.ps/rest/money-transfers/details/{request-id}
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] notifications
+  URL: https://apiproduction.maalchat.ps/rest/notifications
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] notifications/badge
+  URL: https://apiproduction.maalchat.ps/rest/notifications/badge
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] notifications/{notification-id}
+  URL: https://apiproduction.maalchat.ps/rest/notifications/{notification-id}
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] user/ips/get-user-ips-account
+  URL: https://apiproduction.maalchat.ps/rest/user/ips/get-user-ips-account
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] wallet
+  URL: https://apiproduction.maalchat.ps/rest/wallet
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/add-refund-request
+  URL: https://apiproduction.maalchat.ps/rest/ips/add-refund-request
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/add-rtp-request
+  URL: https://apiproduction.maalchat.ps/rest/ips/add-rtp-request
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/approve-refund-request
+  URL: https://apiproduction.maalchat.ps/rest/ips/approve-refund-request
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/confirm-add-refund-request-otp
+  URL: https://apiproduction.maalchat.ps/rest/ips/confirm-add-refund-request-otp
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/direct-received-money-return
+  URL: https://apiproduction.maalchat.ps/rest/ips/direct-received-money-return
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/inquire-external-account
+  URL: https://apiproduction.maalchat.ps/rest/ips/inquire-external-account
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/inquire-ips-alias-account
+  URL: https://apiproduction.maalchat.ps/rest/ips/inquire-ips-alias-account
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/prepare-direct-return-money
+  URL: https://apiproduction.maalchat.ps/rest/ips/prepare-direct-return-money
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/reject-refund-request
+  URL: https://apiproduction.maalchat.ps/rest/ips/reject-refund-request
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/send-approve-refund-request-otp
+  URL: https://apiproduction.maalchat.ps/rest/ips/send-approve-refund-request-otp
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/v2/prepare-send-money
+  URL: https://apiproduction.maalchat.ps/rest/ips/v2/prepare-send-money
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [POST] ips/v2/send-money
+  URL: https://apiproduction.maalchat.ps/rest/ips/v2/send-money
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [PUT] ips/set-ips-notification-read/{id}
+  URL: https://apiproduction.maalchat.ps/rest/ips/set-ips-notification-read/{id}
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [PUT] money-requests/{moneyRequestId}/{RESPONSE}
+  URL: https://apiproduction.maalchat.ps/rest/money-requests/{moneyRequestId}/{RESPONSE}
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [PUT] user/ips/set-ips-default-account
+  URL: https://apiproduction.maalchat.ps/rest/user/ips/set-ips-default-account
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [PUT] user/nationalId
+  URL: https://apiproduction.maalchat.ps/rest/user/nationalId
+  الخدمة: WalletService
+  ملاحظة: IPS/IBuraq-related route exposed by Maalchat backend
+
+- [GET] agents
+  URL: https://apiproduction.maalchat.ps/rest/agents
+  الخدمة: WalletTopUpService
+
+- [GET] money-transactions
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions
+  الخدمة: WalletTransactionsService
+
+- [GET] money-transactions/iburaq
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/iburaq
+  الخدمة: WalletTransactionsService
+
+- [GET] money-transactions/iburaq/search
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/iburaq/search
+  الخدمة: WalletTransactionsService
+
+- [GET] money-transactions/iburaq/stats/totals
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/iburaq/stats/totals
+  الخدمة: WalletTransactionsService
+
+- [GET] money-transactions/search
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/search
+  الخدمة: WalletTransactionsService
+
+- [GET] money-transactions/stats/totals
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/stats/totals
+  الخدمة: WalletTransactionsService
+
+- [GET] money-transactions/with/{user-id}
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/with/{user-id}
+  الخدمة: WalletTransactionsService
+
+- [GET] money-transactions/with/{user-id}
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/with/{user-id}
+  الخدمة: WalletTransactionsService
+
+- [GET] money-transactions/with/{user-id}/stats/totals
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/with/{user-id}/stats/totals
+  الخدمة: WalletTransactionsService
+
+- [POST] money-transactions/csv
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/csv
+  الخدمة: WalletTransactionsService
+
+- [POST] money-transactions/iburaq/csv
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/iburaq/csv
+  الخدمة: WalletTransactionsService
+
+- [POST] money-transactions/with/{otherUserId}/csv
+  URL: https://apiproduction.maalchat.ps/rest/money-transactions/with/{otherUserId}/csv
+  الخدمة: WalletTransactionsService
+
+
+5) مسارات IPS الأساسية
+
+GET ips/get-ips-banks — قائمة البنوك.
+GET ips/get-send-money-data — بيانات شاشة الإرسال، وتشمل بحسب التقرير ips_banks وbeneficiaries وsend_money_reasons.
+GET ips/get-ips-sendmoney-reasons — أسباب التحويل.
+POST ips/inquire-external-account — استعلام عن حساب خارجي.
+POST ips/inquire-ips-alias-account — استعلام عن حساب Alias.
+POST ips/v2/prepare-send-money — تجهيز العملية.
+POST ips/v2/send-money — تنفيذ العملية.
+GET ips/get-ips-requests-list — قائمة الطلبات.
+GET ips/get-ips-request/{id} — تفاصيل الطلب.
+GET user/ips/get-user-ips-account — حساب IPS للمستخدم.
+
+
+6) DTO وحقول البيانات
+
+InquireIPSAccountRequest: account_id, account_type, amount, details, from_account, reason_code, receiver_currency, sender_currency.
+
+InquireIPSAccountResponse: amount, amount_in_currency, bank_key, bank_logo, bank_name_ar, bank_name_en, bank_type, currency, exchange_rate, fees, log_id, note, reason_text_ar, reason_text_en, receiver_id, receiver_name, recipient_user.
+
+IBuraqSendMoneyRequest كما ورد في التقرير: amount, bank_key, log_id, otp, qr_text, save_beneficiary. تنبيه: تقرير التدقيق يوضح عدم ثبوت ربط هذا النموذج مباشرة بمسارات v2؛ لا تفترض payload داخلياً غير مشفر دون توثيق رسمي.
+
+Encrypted wrapper: encryptedKey, encryptedPayload, iv.
+
+
+7) التشفير
+
+AES/GCM/NoPadding بمفتاح AES-256، IV بطول 12 bytes، GCM tag بطول 128-bit، وتغليف مفتاح AES باستخدام RSA/ECB/PKCS1Padding بالمفتاح العام المعتمد. لا تستخدم مفتاحاً خاصاً في التطبيق، ولا تفترض أن قيمة المفتاح العام المستخرجة من نسخة تطبيق قديمة ما زالت معتمدة؛ اطلب المفتاح الرسمي من المزود.
+
+
+8) قائمة البنوك الممكن التحويل إليها
+
+قائمة البنوك الممكن التحويل إليها — ما الذي يثبته المصدر؟
+========================================================
+النتيجة الدقيقة من الملفات:
+- يوجد مسار API مخصص لجلب قائمة البنوك: GET /ips/get-ips-banks
+- يوجد أيضاً GET /ips/get-send-money-data، ووثيقة التدقيق تذكر أن استجابته تضم ips_banks وbeneficiaries وsend_money_reasons.
+- نموذج IPSAliasBankItem يحتوي حقولاً مثل bank_key وbank_name_ar وbank_name_en وbank_logo.
+- لكن ملفات السورس والتدقيق المرفقة لا تحتوي استجابة API حية ولا قائمة أسماء بنوك ثابتة يمكن اعتمادها.
+- لذلك لا يصح أن أضع أسماء بنوك وأقول إنها مدعومة فعلياً في حساب RUKN أو في خدمة Maalchat دون نتيجة موثقة من endpoint أو قائمة رسمية من المزود.
+
+طريقة الحصول على القائمة المعتمدة:
+1) اطلب من مزود Maalchat تفعيل/تزويد حساب التكامل المصرح به.
+2) استخدم GET https://apiproduction.maalchat.ps/rest/ips/get-ips-banks بعد منح الصلاحية، أو GET ips/get-send-money-data وفق وثائق المزود.
+3) استخرج من الاستجابة الحقول المتاحة: bank_key وbank_name_ar وbank_name_en وbank_logo، مع أي حقول نوع/عملة إذا أعادها الخادم.
+4) اعرض للمستخدم فقط البنوك التي أعادتها الخدمة لحسابك وبيئتك، ولا تعتمد قائمة عامة من الإنترنت باعتبارها قائمة التحويل الفعلية.
+5) خزّن نتيجة القائمة مع وقت آخر تحديث، وحدّثها من endpoint بدلاً من كتابة أسماء ثابتة في التطبيق.
+
+قالب جدول القائمة عند ورود الاستجابة:
+رقم | bank_key | اسم البنك بالعربية | اسم البنك بالإنجليزية | العملة/نوع الحساب | حالة الظهور | آخر تحديث
+(يُملأ فقط من استجابة الخدمة الرسمية؛ لا توجد أسماء مؤكدة ضمن الملفات الحالية.)
+
+تنبيه:
+وجود بنك في النظام المصرفي الفلسطيني لا يثبت وحده أنه متاح للتحويل عبر حساب التكامل هذا. الإتاحة تتوقف على شبكة/خدمة IPS، تفعيل المزود، نوع الحساب، العملة، الصلاحيات، وبيئة التشغيل.
+
+
+9) تسلسل العمل الموثق وحدود الاختبار
+
+التدفق المتوقع من أسماء الخدمات: جلب بيانات البنوك والأسباب؛ الاستعلام عن الحساب؛ تجهيز الطلب؛ تنفيذ الطلب؛ متابعة الحالة من قائمة الطلبات أو تفاصيلها. لا تنفذ عمليات مالية حقيقية خلال الاختبار. لا تعاود POST send-money تلقائياً بعد timeout؛ افحص حالة الطلب أولاً عبر مسارات الحالة المتاحة. الاختبارات المحلية 4/4 المذكورة في TEST_RESULTS.txt لا تثبت اتصالاً حياً أو صلاحية حساب.
+
+
+10) ما يلزم من مزود الخدمة
+
+- موافقة رسمية على RUKN WALLET واستخدام IPS.
+- عنوان Sandbox الرسمي.
+- آلية إصدار Token أو بيانات اعتماد مخصصة للتطبيق.
+- RSA Public Key المعتمد للبيئة.
+- حسابات اختبار ومستفيدون تجريبيون.
+- طريقة OTP في Sandbox.
+- قائمة البنوك/المشاركين الفعلية لحساب التكامل وحقول استجابة get-ips-banks.
+- توثيق request/response وحقول v2 الداخلية وأكواد الأخطاء والترقيم الصفحي.
+- تأكيد الصلاحيات والحدود والبيئات المسموح بها.
+
+
+11) الملفات الأصلية المضمنة
+
+في نسخة Word المرفقة أُدرجت ملخصات المسارات والاتصال والحقول وقائمة البنوك بوضوح. ملف TXT المرافق يتضمن كذلك المحتوى النصي الكامل للملفات البرمجية والتوثيقية من حزمة v1.1 وملفات التدقيق، مع فواصل وعناوين لكل ملف.
+
+
+12) المصادر داخل الحزمة
+
+RUKN_WALLET_Expanded_Integration_v1.1.zip: README_AR.md, .env.example, package.json, src/client.js, src/crypto.js, src/check-auth.js, src/index.js, test/crypto.test.js, TEST_RESULTS.txt, docs/DTO_AND_ENDPOINTS_AR.md, docs/SECURITY_AND_DEPLOYMENT_AR.md, docs/AUTH_HEADERS_TESTING_AR.md, docs/SOURCE_TRACE_AR.md.
+
+ملفات التدقيق: audit_report_ar.md, api_endpoints.csv, README.txt.
+
+
+====================================================================================================
+
+ملف المصدر: .env.example
+
+====================================================================================================
+
+# Server-only configuration. Never put this file in a browser/mobile bundle.
+MAALCHAT_API_BASE_URL=https://apiproduction.maalchat.ps/rest/
+MAALCHAT_AUTH_TOKEN=
+MAALCHAT_USER_AGENT=Maalchat Android V5.1.2-82
+MAALCHAT_ACCEPT_LANGUAGE=ar
+MAALCHAT_TIMEOUT_MS=30000
+
+# Public key supplied in the Android BuildConfig.ENC_KEY; configure from an authorized source.
+# Paste PEM or base64 DER SubjectPublicKeyInfo. Do not place a private key here.
+MAALCHAT_RSA_PUBLIC_KEY=
+
+# Exact query key for @Query(DataLayout.ELEMENT) was represented as a library constant.
+# Confirm its literal value with provider/API docs before relying on paging.
+MAALCHAT_PAGE_QUERY_KEY=page
+
+
+
+
+====================================================================================================
+
+ملف المصدر: README_AR.md
+
+====================================================================================================
+
+# RUKN WALLET — حزمة الربط الموسّعة مع واجهات Maalchat IPS
+
+**نسخة:** 1.1.0  
+**مصدر التحليل:** أرشيف Android `com.trigger.maalchat`، الإصدار 5.1.2، build 82.  
+**نوع الناتج:** Adapter خلفي + تشفير مطابق لما ظهر في التطبيق + توثيق DTO + فحوصات محلية.
+
+> هذه الحزمة لا تعني أن RUKN حصل على تصريح استخدام الخدمة أو أن بيانات الدخول صالحة. لم يتم تنفيذ طلبات مالية حقيقية. اختبارات الحزمة محلية ولا تستبدل اختبار Sandbox مصرحاً به.
+
+## ما أُنجز من السورس
+
+1. عنوان REST الأساسي: `https://apiproduction.maalchat.ps/rest/`.
+2. Headers المرصودة: `User-Agent: Maalchat Android V5.1.2-82`, `Authorization-Token`, `Accept-Language`, و`Content-Type: application/json`.
+3. Interceptor يقرأ Access Token من تفضيلات التطبيق ويضيفه إلى كل طلب REST.
+4. عند HTTP 401، التطبيق يعامل الجلسة على أنها منتهية ويطلب تسجيل الدخول مجدداً. لم يُعثر على refresh-token endpoint في واجهات العميل التي جرى فحصها.
+5. DTO الاستعلام الخارجي محدد في `InquireIPSAccountRequest`.
+6. Payload المرحلتين `prepare-send-money` و`send-money` تم استخراجه من `IBuraqPaymentActivity` و`IBuraqSendMoneyRequest`.
+7. طريقة التشفير مطابقة للخوارزميات المرصودة في `MaalchatEncryptionUtils`.
+
+## أهم نقطة مكتشفة: payload التحويل
+
+### مرحلة التجهيز
+التطبيق ينشئ `IBuraqSendMoneyRequest` ويضبط:
+- `log_id` من نتيجة inquiry.
+- `amount` من `amount_in_currency`.
+- `bank_key` من نتيجة inquiry.
+
+ثم يحول الكائن إلى JSON ويشفّره ويرسله إلى:
+`POST ips/v2/prepare-send-money`
+
+### مرحلة التنفيذ
+ينشئ التطبيق DTO نفسه ويضبط:
+- `log_id`
+- `amount`
+- `bank_key`
+- `otp`
+- `save_beneficiary`
+- `qr_text`
+
+ثم يشفّره ويرسله إلى:
+`POST ips/v2/send-money`
+
+حقول `otp` و`qr_text` قد تكون null في Java. Gson الافتراضي لا يضمّن حقول null في JSON، بينما يضمّن قيمة boolean الافتراضية `false`.
+
+## التشفير
+
+من `MaalchatEncryptionUtils`:
+- AES: `AES/GCM/NoPadding`
+- AES key: 256-bit عشوائي جديد لكل طلب
+- IV: 12 bytes عشوائي
+- GCM tag: 128-bit
+- RSA: `RSA/ECB/PKCS1Padding`
+- المفتاح العام يُقرأ من `BuildConfig.ENC_KEY` بصيغة X.509 SubjectPublicKeyInfo Base64
+- `encryptedPayload` = Base64(ciphertext || GCM tag)
+- `encryptedKey` = Base64(RSA-encrypted AES key)
+- `iv` = Base64(IV)
+
+**مهم:** `ENC_KEY` مفتاح عام للتشفير وليس مفتاحاً خاصاً. أُخرج من التطبيق إلى متغير بيئة حتى لا نثبت مفتاحاً أو سرّاً في الشيفرة.
+
+## التشغيل
+
+1. Node.js 20 أو أحدث.
+2. انسخ `.env.example` إلى `.env` في بيئة الخادم.
+3. أدخل Token مصرحاً به ومفتاح RSA العام الذي وفره مالك الخدمة.
+4. نفّذ `npm test` (لا توجد مكتبات خارجية مطلوبة).
+5. استخدم `src/index.js` من Backend RUKN فقط.
+
+## اختبار صلاحية Token
+
+انسخ `.env.example` إلى `.env`، ثم أدخل `MAALCHAT_AUTH_TOKEN` والمفتاح العام المعتمد. بعد ذلك نفّذ `npm run check:auth`؛ أمر Node يقرأ ملف `.env` تلقائياً.
+
+هذا الاختبار يرسل طلب GET للقراءة فقط إلى `ips/get-ips-banks`.  
+- HTTP 2xx يعني أن الخادم قبل الطلب وأعاد استجابة ناجحة لهذا المسار.
+- HTTP 401 يعني أن التوكن غير صالح/منتهي أو غير مخوّل.
+- HTTP 403 يعني أن الهوية معروفة غالباً لكن الوصول ممنوع.
+- لا يختبر ذلك صلاحية تنفيذ التحويل أو اعتماد RUKN للعمليات المالية.
+
+## حماية التحويلات
+
+- لا تعاود POST الخاص بالتجهيز أو التنفيذ تلقائياً عند timeout.
+- بعد timeout في التنفيذ، استعلم عن الحالة قبل أي محاولة أخرى لتجنب التكرار.
+- لا تسجل OTP أو Token أو `encryptedPayload` أو بيانات المستفيد في السجلات.
+- لا تعرض أي بيانات اعتماد في HTML أو تطبيق الهاتف.
+- لا تستخدم بيئة الإنتاج لاختبارات مالية.
+
+
+
+
+====================================================================================================
+
+ملف المصدر: TEST_RESULTS.txt
+
+====================================================================================================
+
+نتيجة الفحص المحلي — Node.js v22.16.0
+
+- node --check src/client.js: PASS
+- node --check src/crypto.js: PASS
+- node --check src/index.js: PASS
+- node --test: 4 tests passed, 0 failed
+
+الاختبارات:
+1. تشفير RSA + AES-GCM والتحقق من فك الغلاف محلياً باستخدام مفاتيح اختبار مولدة وقت التشغيل.
+2. مطابقة DTO مرحلة prepare مع الحقول المستخرجة من IBuraqPaymentActivity.
+3. مطابقة DTO مرحلة send مع الحقول المستخرجة.
+4. التحقق من حقول Inquiry.
+
+هذه اختبارات برمجية محلية فقط. لم يتم اختبار token أو الاتصال بخادم الإنتاج أو تنفيذ أي تحويل.
+
+
+
+
+====================================================================================================
+
+ملف المصدر: docs/AUTH_HEADERS_TESTING_AR.md
+
+====================================================================================================
+
+# المصادقة وHeaders وخطة التحقق
+
+## Headers المستخرجة من ClientJSONServicesGenerator
+
+| Header | القيمة في التطبيق | الاستخدام |
+|---|---|---|
+| `User-Agent` | `Maalchat Android V5.1.2-82` | تعريف عميل التطبيق |
+| `Authorization-Token` | Access Token المحفوظ | مصادقة REST |
+| `Accept-Language` | ناتج `Utils.getMappedServerLocaleCode(...)` | لغة الاستجابة |
+| `Content-Type` | `application/json` | أضيف بواسطة interceptor |
+
+لا يوجد دليل في عميل JSON الأساسي على `Authorization: Bearer`. لا تستبدل `Authorization-Token` بترويسة Bearer دون وثائق رسمية.
+
+### Signup-only header
+في عميل التسجيل `createServiceSignUp` يضاف أيضاً `Maalchat-Token`، ويُحسب عبر MD5 من تركيب يحتوي قيم إعداد داخلية ورقم الهاتف والوقت UTC (مصدر الوقت NTP مع fallback إلى UTC المحلي). هذه الترويسة خاصة بمسار التسجيل، وليست ترويسة عامة مثبتة لطلبات IPS العادية. لا نعيد تنفيذها هنا ولا ننصح بنقلها إلى RUKN.
+
+## Token
+- التطبيق يقرأه عبر `Utils.getAccessToken(...)`.
+- مفتاح التخزين: `prefs_maalchat_settings.access_token`.
+- يرسل القيمة في `Authorization-Token`.
+- HTTP 401 يؤدي إلى `SessionExpiredException` وإظهار انتهاء الجلسة.
+- لم يظهر refresh endpoint في تعريفات الخدمات التي تم تحليلها.
+
+لا يمكن التحقق من صلاحية token من الملفات الثابتة. استخدم `npm run check:auth` فقط مع token صادر لك ومصرح به. هذا يختبر endpoint قراءة واحداً فقط.
+
+## خطة اختبار منظمة
+| الاختبار | طريقة التنفيذ | نجاح الاختبار |
+|---|---|---|
+| اتصال DNS/TLS | GET read-only مع token | اتصال HTTPS واكتمال TLS |
+| Token | GET `ips/get-ips-banks` | HTTP 2xx |
+| Headers | مراجعة request headers في بيئة اختبار آمنة | قبول الخادم وعدم وجود 400/401 بسبب header |
+| Inquiry DTO | إرسال بيانات اختبار يجيزها المزود | استجابة `InquireIPSAccountResponse` مع receiver/log_id |
+| Alias DTO | اختبار Alias تجريبي | استجابة قائمة `IPSAliasBankItem` |
+| Encryption | اختبار محلي باستخدام RSA test key pair | round-trip محلي ناجح |
+| Provider encryption | prepare على sandbox مع المفتاح العام المعتمد | قبول body المشفر ورد `message` المتوقع |
+| OTP | OTP اختبارية من sandbox | قبول/رفض حسب سياسة المزود |
+| Send | تنفيذ مبلغ اختبار مصرح | استجابة `MoneyTransaction` |
+| Status | GET details/list | تطابق المرجع والحالة النهائية |
+
+## التعامل مع الأخطاء
+- 400: راجع DTO وأسماء الحقول وأنواعها.
+- 401: Token غير صالح/منتهي أو Header غير مطابق.
+- 403: الحساب أو التطبيق غير مخول.
+- 404: base URL أو path أو إصدار API غير مطابق.
+- 409/429: تعارض/تحديد معدل؛ لا تكرر التحويل عشوائياً.
+- 5xx: خلل خادم؛ لا تعاود POST مالي قبل الاستعلام عن الحالة.
+
+## سياسة إعادة المحاولة
+الطلبات GET فقط يمكن إعادة محاولتها بتدرج محدود عند أخطاء الشبكة المؤقتة.  
+عمليات POST `prepare` و`send` لا تُعاد تلقائياً. عند timeout بعد إرسال `send`:
+1. لا تنفذ send مرة ثانية.
+2. احتفظ بالمعرفات المتاحة محلياً بشكل آمن.
+3. استعلم عن تفاصيل العملية/قائمة IPS.
+4. اطلب من مزود الخدمة حسم الحالة إذا لم تظهر نتيجة نهائية.
+
+
+
+
+====================================================================================================
+
+ملف المصدر: docs/DTO_AND_ENDPOINTS_AR.md
+
+====================================================================================================
+
+# توثيق DTO ومسارات IPS المستخرجة
+
+## 1. Inquiry — الاستعلام عن حساب خارجي
+
+**المسار:** `POST /ips/inquire-external-account`  
+**Java interface:** `WalletService.inquireIPSAccount()`  
+**DTO:** `InquireIPSAccountRequest`
+
+الحقول كما عرّفها Java:
+| JSON key | Java type | ملاحظة |
+|---|---|---|
+| `account_id` | String | رقم/معرف حساب المستفيد |
+| `account_type` | String | في مسار التطبيق: `IBAN` أو `WALLET` بحسب نوع المستفيد |
+| `amount` | String | قيمة المبلغ |
+| `details` | String | تفاصيل التحويل؛ التطبيق يرسل نصاً فارغاً أحياناً |
+| `from_account` | String | مفتاح/معرف حساب المصدر لدى البنك |
+| `reason_code` | String | رمز سبب التحويل |
+| `receiver_currency` | String | عملة المستفيد |
+| `sender_currency` | String | عملة المرسل |
+
+مثال بنيوي من mapping التطبيق:
+```json
+{
+  "account_id": "RECIPIENT_ACCOUNT",
+  "account_type": "IBAN",
+  "amount": "25.00",
+  "details": "",
+  "from_account": "SOURCE_BANK_KEY",
+  "reason_code": "REASON_CODE",
+  "receiver_currency": "ILS",
+  "sender_currency": "ILS"
+}
+```
+القيم أعلاه توضيحية وليست بيانات حساب حقيقية. Java DTO لا يضع annotations مثل `@NotNull` ولا يثبت إلزامية الخادم لكل حقل؛ واجهة التطبيق تضبط الحقول الثمانية قبل الإرسال في مسار اختيار المستفيد.
+
+### Response DTO
+`InquireIPSAccountResponse` يتضمن:
+`amount`, `amount_in_currency`, `bank_key`, `bank_logo`, `bank_name_ar`, `bank_name_en`, `bank_type`, `currency`, `exchange_rate`, `fees`, `log_id`, `note`, `reason_text_ar`, `reason_text_en`, `receiver_id`, `receiver_name`, `recipient_user`.
+
+يجب حفظ `log_id`, `amount_in_currency`, و`bank_key` من نتيجة inquiry لاستخدامها في مرحلتي prepare وsend.
+
+## 2. Alias inquiry
+
+**المسار:** `POST /ips/inquire-ips-alias-account`  
+**DTO:** نفس `InquireIPSAccountRequest`  
+**الاستجابة:** `List<IPSAliasBankItem>`.
+
+لا تخلط بين بحث الهاتف الداخلي `GET /user/search/{phone}` وبين تحقق Alias الخاص بـ IPS. الأول يرجع `MaalchatUser` والثاني يرجع قائمة عناصر Alias بنموذج مختلف.
+
+## 3. Prepare transfer
+
+**المسار:** `POST /ips/v2/prepare-send-money`  
+**نوع body في Retrofit:** `MaalchatEncryptionUtils.EncryptedRequest`  
+**الاستجابة:** `GeneralApiResponse`.
+
+التطبيق يجهز DTO `IBuraqSendMoneyRequest` بهذه القيم:
+```json
+{
+  "log_id": 123,
+  "amount": "25.00",
+  "bank_key": "BANK_KEY"
+}
+```
+الحقول الأخرى في DTO هي `otp`, `qr_text`, `save_beneficiary`، لكنها لا تُضبط في مرحلة prepare داخل الدالة المرصودة؛ null قد لا تظهر في JSON مع Gson، وfalse قد تظهر فقط إذا كان الحقل البدائي ضمن الكائن.
+
+استجابة التطبيق الناجحة المرصودة: `GeneralApiResponse.message == "Success"`، ثم يعرض OTP dialog. كما يعالج رسائل `EXCEEDED_ALLOWED_OTP_LIMIT`, `TWO_REQUESTS_IN_SHORT_TIME`, و`EXCEED_PER_TRANSACTION_LIMIT~...`, `EXCEED_DAILY_TRANSACTION_LIMIT~...`. هذه أسماء رسائل تعامل معها التطبيق، وليست قائمة كاملة بأخطاء الخادم.
+
+## 4. Execute transfer
+
+**المسار:** `POST /ips/v2/send-money`  
+**نوع body:** `EncryptedRequest`  
+**الاستجابة:** `MoneyTransaction`.
+
+الحقول التي يضبطها التطبيق قبل التشفير:
+```json
+{
+  "log_id": 123,
+  "amount": "25.00",
+  "bank_key": "BANK_KEY",
+  "otp": "OTP_FROM_USER",
+  "save_beneficiary": false,
+  "qr_text": "OPTIONAL_QR_TEXT"
+}
+```
+`qr_text` اختياري حسب مسار التطبيق؛ قد يكون null. لا تحتفظ بقيمة OTP ولا تسجلها.
+
+## 5. غلاف التشفير
+
+Body الخارجي:
+```json
+{
+  "encryptedKey": "BASE64_RSA_ENCRYPTED_AES_KEY",
+  "encryptedPayload": "BASE64_AES_GCM_CIPHERTEXT_AND_TAG",
+  "iv": "BASE64_12_BYTE_IV"
+}
+```
+
+التشفير مفصل في `src/crypto.js`. اختبار الوحدة ينشئ RSA test key pair محلياً ويتحقق من أن فك الغلاف يعيد JSON الأصلي. هذا يثبت اتساق تنفيذنا الرياضي مع الخوارزميات المرصودة، ولا يثبت أن مفتاح الإنتاج أو خادم المزود يقبل الطلب.
+
+## 6. Banks, send money data, requests list, request details
+
+| العملية | Method/path | DTO/Response |
+|---|---|---|
+| جلب البنوك | GET `ips/get-ips-banks` | `List<IBuraqBank>` |
+| بيانات شاشة التحويل | GET `ips/get-send-money-data` | `SendMoneyDataResponse` |
+| أسباب التحويل | GET `ips/get-ips-sendmoney-reasons` | `List<IPSSendMoneyReason>` |
+| قائمة العمليات | GET `ips/get-ips-requests-list` | `IPSNotificationsResponse` |
+| تفاصيل عملية | GET `ips/get-ips-request/{id}` | `IPSNotification` |
+
+`SendMoneyDataResponse`: `ips_banks`, `beneficiaries`, `send_money_reasons`.
+
+`IBuraqBank`: `id`, `bank_key`, `ar_name`, `en_name`, `type`, `logo`, `createdDate`, `updatedDate`.
+
+`IPSNotificationsResponse`: `data`, `page`, `size`, `total`.
+
+`IPSNotification`: `bizMessageId`, `messageId`, `middlewareRecallMessageId`, `middlewareTransactionId`, `moneyTransaction`, `requestDirection`, `status`, `type`, `ipsBank`, `isRead`.
+
+### Pagination caveat
+Retrofit يعرّف أول query parameter عبر `@Query(DataLayout.ELEMENT)` ثم `len` و`srtd`. اسم الثابت `DataLayout.ELEMENT` لم يتم حسم قيمته النصية من سورس التطبيق نفسه؛ القيمة الافتراضية `page` في adapter إعداد قابل للتغيير ويجب تأكيدها قبل الاعتماد على pagination.
+
+## 7. نتيجة العملية
+`MoneyTransaction` يحتوي على مجموعة حقول منها:
+`amount`, `amountReceived`, `currency`, `currencyCode`, `currencyExchange`, `description`, `destinationBalance`, `destinationWalletBalance`, `fee`, `iburaqReceiver`, `iburaqReceiverId`, `iburaqReceiverInstitute`, `iburaqReceiverName`, `ipsReturnRequestId`, `moneyRequestId`, `newDestinationBalance`, `newSourceBalance`, `originalAmount`, `recipient`, `sender`, `sourceBalance`, `sourceWalletBalance`, `transferChannel`, `transferOperationType`.
+
+لا تعتمد على هذه الحقول وحدها لتحديد نهائية التسوية؛ استخدم `IPSNotification.status` أو مرجع العملية وتأكيد المزود وفق قواعده الرسمية.
+
+
+
+
+====================================================================================================
+
+ملف المصدر: docs/SECURITY_AND_DEPLOYMENT_AR.md
+
+====================================================================================================
+
+# الأمان والنشر
+
+1. لا تضع `MAALCHAT_AUTH_TOKEN` في الواجهة الأمامية أو تطبيق Android.
+2. لا تضع مفاتيح خاصة في المشروع؛ المفتاح العام للتشفير فقط يمكن وضعه كإعداد.
+3. خزّن الأسرار في Secret Manager أو متغيرات بيئة محمية.
+4. عطّل HTTP body logging في الإنتاج؛ قد يحتوي على بيانات حسابات أو OTP.
+5. لا تسجل Authorization أو OTP أو encrypted payload أو account identifiers.
+6. استخدم HTTPS فقط. عنوان Chat socket المرصود في BuildConfig كان `ws://` وليس جزءاً من تكامل IPS ولا ينبغي استخدامه للعمليات المالية.
+7. ضع حدوداً للمعدل، ومصادقة وصلاحيات داخل RUKN، وسجل تدقيق مالي داخلياً دون بيانات سرية.
+8. لا تسمح للمتصفح باستدعاء Maalchat مباشرة.
+9. افصل provider adapter عن منطق محفظة RUKN حتى يمكن تبديل مزود الخدمة.
+10. قبل الإنتاج: موافقة مكتوبة، حساب اختبار، مواصفات API، مفاتيح رسمية، واختبار تسوية/استرداد.
+
+## معلومة حساسة في الأرشيف
+تم رصد token طويل لخدمة طرف ثالث داخل BuildConfig. لم يُنسخ إلى هذه الحزمة. ينبغي تدويره/إلغاؤه لدى مالك الخدمة ومراجعة سجلات استخدامه. لا تستخدمه لاختبار RUKN.
+
+
+
+
+====================================================================================================
+
+ملف المصدر: docs/SOURCE_TRACE_AR.md
+
+====================================================================================================
+
+# خريطة تتبع النتائج إلى ملفات السورس
+
+| المعلومة | الملف | الدليل |
+|---|---|---|
+| REST base URL | `BuildConfig.java` | `MAALCHAT_BASE_URL` |
+| Headers و401 | `communications/service/ClientJSONServicesGenerator.java` | `lambda$buildClient$1`, `clientBuilder`, `contentTypeInterceptor` |
+| اسم Token preference | `Configurations.java` | `USER_ACCESS_TOKEN_KEY` |
+| IPS endpoints | `services/WalletService.java` | Retrofit annotations |
+| IPS account endpoints | `services/UserProfileService.java` | Retrofit annotations |
+| Inquiry request fields | `models/ips/InquireIPSAccountRequest.java` | `@SerializedName` |
+| Inquiry response fields | `models/ips/InquireIPSAccountResponse.java` | `@SerializedName` |
+| Prepare/send DTO | `models/ips/IBuraqSendMoneyRequest.java` | `@SerializedName` |
+| Prepare payload assembly | `activities/ips/IBuraqPaymentActivity.java` | `prepareIBuraqSendMoney()` |
+| Send payload assembly | `activities/ips/IBuraqPaymentActivity.java` | `sendIBuraqMoney(String)` |
+| Encryption | `utils/MaalchatEncryptionUtils.java` | `encrypt`, `getPublicKeyFromString`, `EncryptedRequest` |
+| Transaction response model | `models/MoneyTransaction.java` | fields/getters |
+| IPS list/detail response | `models/ips/IPSNotificationsResponse.java`, `IPSNotification.java` | fields |
+
+
+
+
+====================================================================================================
+
+ملف المصدر: package.json
+
+====================================================================================================
+
+{
+  "name": "rukn-maalchat-ips-adapter",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check:auth": "node --env-file=.env src/check-auth.js",
+    "check": "node --check src/index.js && node --check src/crypto.js && node --check src/client.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
+
+
+
+====================================================================================================
+
+ملف المصدر: src/check-auth.js
+
+====================================================================================================
+
+import { createMaalchatClient } from "./client.js";
+
+try {
+  const api = createMaalchatClient();
+  const result = await api.diagnostics.checkAuth();
+  console.log(JSON.stringify({
+    test: "GET ips/get-ips-banks",
+    httpStatus: result.status,
+    accepted: true,
+    note: "This confirms only that this token can call this read endpoint; it does not prove transfer permission."
+  }, null, 2));
+} catch (error) {
+  console.error(JSON.stringify({
+    test: "GET ips/get-ips-banks",
+    accepted: false,
+    httpStatus: error.status ?? null,
+    error: error.message,
+    note: "No token value is printed. Do not paste secrets into logs."
+  }, null, 2));
+  process.exitCode = 1;
+}
+
+
+
+
+====================================================================================================
+
+ملف المصدر: src/client.js
+
+====================================================================================================
+
+const DEFAULT_BASE = "https://apiproduction.maalchat.ps/rest/";
+
+export class ApiError extends Error {
+  constructor(message, { status, payload, code } = {}) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.payload = payload;
+    this.code = code;
+  }
+}
+
+export function createMaalchatClient({
+  baseUrl = process.env.MAALCHAT_API_BASE_URL || DEFAULT_BASE,
+  token = process.env.MAALCHAT_AUTH_TOKEN || "",
+  userAgent = process.env.MAALCHAT_USER_AGENT || "Maalchat Android V5.1.2-82",
+  language = process.env.MAALCHAT_ACCEPT_LANGUAGE || "ar",
+  timeoutMs = Number(process.env.MAALCHAT_TIMEOUT_MS || 30000),
+  pageQueryKey = process.env.MAALCHAT_PAGE_QUERY_KEY || "page",
+  fetchImpl = fetch
+} = {}) {
+  const root = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+
+  async function request(method, path, { query, body, signal: externalSignal } = {}) {
+    if (!token) throw new Error("MAALCHAT_AUTH_TOKEN is not configured on the server");
+    const url = new URL(path.replace(/^\/+/, ""), root);
+    if (query) {
+      for (const [k, v] of Object.entries(query)) {
+        if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+      }
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(new Error("Request timeout")), timeoutMs);
+    const relayAbort = () => controller.abort(externalSignal.reason);
+    externalSignal?.addEventListener("abort", relayAbort, { once: true });
+
+    try {
+      const response = await fetchImpl(url, {
+        method,
+        headers: {
+          "User-Agent": userAgent,
+          "Authorization-Token": token,
+          "Accept-Language": language,
+          "Content-Type": "application/json"
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+        redirect: "follow"
+      });
+
+      const raw = await response.text();
+      let payload = null;
+      if (raw) {
+        try { payload = JSON.parse(raw); }
+        catch { payload = { rawText: raw.slice(0, 1500) }; }
+      }
+      if (response.status === 401) {
+        throw new ApiError("HTTP 401: session token rejected or expired; re-authenticate through the provider-approved login flow.", {status:401,payload});
+      }
+      if (response.status === 403) {
+        throw new ApiError("HTTP 403: request is forbidden for this account or integration.", {status:403,payload});
+      }
+      if (!response.ok) {
+        throw new ApiError(`Maalchat API HTTP ${response.status}`, {status:response.status,payload});
+      }
+      return { status: response.status, headers: Object.fromEntries(response.headers.entries()), data: payload };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (controller.signal.aborted) {
+        const e = new Error("Request timed out or was aborted. For money operations, query transaction status before retrying.");
+        e.cause = err;
+        throw e;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeout);
+      externalSignal?.removeEventListener("abort", relayAbort);
+    }
+  }
+
+  const page = (n) => ({ [pageQueryKey]: n });
+  return {
+    request,
+    diagnostics: {
+      checkAuth: () => request("GET", "ips/get-ips-banks")
+    },
+    ips: {
+      getBanks: () => request("GET", "ips/get-ips-banks"),
+      getSendMoneyData: () => request("GET", "ips/get-send-money-data"),
+      getReasons: () => request("GET", "ips/get-ips-sendmoney-reasons"),
+      inquireExternalAccount: (dto) => request("POST", "ips/inquire-external-account", {body:dto}),
+      inquireAliasAccount: (dto) => request("POST", "ips/inquire-ips-alias-account", {body:dto}),
+      prepareSendMoney: (encryptedDto) => request("POST", "ips/v2/prepare-send-money", {body:encryptedDto}),
+      sendMoney: (encryptedDto) => request("POST", "ips/v2/send-money", {body:encryptedDto}),
+      getRequests: ({pageNumber=1,len=20,srtd}={}) =>
+        request("GET","ips/get-ips-requests-list",{query:{...page(pageNumber),len,srtd}}),
+      getRequest: (id) => request("GET",`ips/get-ips-request/${encodeURIComponent(id)}`)
+    },
+    user: {
+      getIPSAccount: () => request("GET","user/ips/get-user-ips-account")
+    }
+  };
+}
+
+
+
+
+====================================================================================================
+
+ملف المصدر: src/crypto.js
+
+====================================================================================================
+
+import {
+  createCipheriv, createPublicKey, publicEncrypt, randomBytes, constants
+} from "node:crypto";
+
+/**
+ * Mirrors Android MaalchatEncryptionUtils:
+ * AES/GCM/NoPadding, AES-256, 12-byte IV, 128-bit tag,
+ * RSA/ECB/PKCS1Padding wrapping the AES key.
+ *
+ * Android Cipher.doFinal() returns ciphertext || authenticationTag;
+ * Node's getAuthTag() is appended to reproduce that representation.
+ */
+export function encryptMaalchatPayload(jsonText, publicKeyInput) {
+  if (typeof jsonText !== "string") throw new TypeError("jsonText must be a string");
+  if (!publicKeyInput) throw new Error("Missing MAALCHAT_RSA_PUBLIC_KEY");
+
+  const aesKey = randomBytes(32);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", aesKey, iv, { authTagLength: 16 });
+  const ciphertext = Buffer.concat([cipher.update(Buffer.from(jsonText, "utf8")), cipher.final()]);
+  const tag = cipher.getAuthTag();
+
+  const key = createPublicKey(normalizePublicKey(publicKeyInput));
+  const encryptedKey = publicEncrypt(
+    { key, padding: constants.RSA_PKCS1_PADDING },
+    aesKey
+  );
+
+  return {
+    encryptedKey: encryptedKey.toString("base64"),
+    encryptedPayload: Buffer.concat([ciphertext, tag]).toString("base64"),
+    iv: iv.toString("base64")
+  };
+}
+
+function normalizePublicKey(input) {
+  const s = String(input).trim();
+  if (s.includes("BEGIN PUBLIC KEY")) return s;
+  const compact = s.replace(/\s/g, "");
+  const wrapped = compact.match(/.{1,64}/g)?.join("\n") ?? compact;
+  return `-----BEGIN PUBLIC KEY-----\n${wrapped}\n-----END PUBLIC KEY-----`;
+}
+
+export function buildPrepareTransferDto(inquiry) {
+  assertInquiry(inquiry);
+  return {
+    log_id: Number(inquiry.log_id),
+    amount: String(inquiry.amount_in_currency),
+    bank_key: String(inquiry.bank_key)
+  };
+}
+
+export function buildExecuteTransferDto(inquiry, { otp, saveBeneficiary = false, qrText } = {}) {
+  assertInquiry(inquiry);
+  if (typeof otp !== "string" || otp.trim() === "") {
+    throw new Error("OTP is required for the execution request");
+  }
+  const dto = {
+    log_id: Number(inquiry.log_id),
+    amount: String(inquiry.amount_in_currency),
+    bank_key: String(inquiry.bank_key),
+    otp,
+    save_beneficiary: Boolean(saveBeneficiary)
+  };
+  if (qrText !== undefined && qrText !== null) dto.qr_text = String(qrText);
+  return dto;
+}
+
+function assertInquiry(inquiry) {
+  if (!inquiry || !Number.isFinite(Number(inquiry.log_id))) throw new Error("Inquiry log_id is missing");
+  if (inquiry.amount_in_currency === undefined || inquiry.amount_in_currency === null) throw new Error("Inquiry amount_in_currency is missing");
+  if (!inquiry.bank_key) throw new Error("Inquiry bank_key is missing");
+}
+
+
+
+
+====================================================================================================
+
+ملف المصدر: src/index.js
+
+====================================================================================================
+
+import { createMaalchatClient } from "./client.js";
+import { encryptMaalchatPayload, buildPrepareTransferDto, buildExecuteTransferDto } from "./crypto.js";
+
+export function createRuknIPS({ client = createMaalchatClient(), publicKey = process.env.MAALCHAT_RSA_PUBLIC_KEY } = {}) {
+  function encrypted(dto) {
+    return encryptMaalchatPayload(JSON.stringify(dto), publicKey);
+  }
+
+  return {
+    getBanks: () => client.ips.getBanks(),
+    getSendMoneyData: () => client.ips.getSendMoneyData(),
+    getReasons: () => client.ips.getReasons(),
+
+    inquire: (input) => {
+      const dto = validateInquiryDto(input);
+      return client.ips.inquireExternalAccount(dto);
+    },
+    inquireAlias: (input) => {
+      const dto = validateInquiryDto(input);
+      return client.ips.inquireAliasAccount(dto);
+    },
+
+    prepare: async (inquiry) => {
+      const dto = buildPrepareTransferDto(inquiry);
+      const wrapper = encrypted(dto);
+      return client.ips.prepareSendMoney(wrapper);
+    },
+
+    execute: async (inquiry, options) => {
+      const dto = buildExecuteTransferDto(inquiry, options);
+      const wrapper = encrypted(dto);
+      return client.ips.sendMoney(wrapper);
+    },
+
+    getRequests: (options) => client.ips.getRequests(options),
+    getRequest: (id) => client.ips.getRequest(id),
+    checkAuth: () => client.diagnostics.checkAuth()
+  };
+}
+
+export function validateInquiryDto(input) {
+  const required = ["account_id","account_type","amount","from_account","sender_currency","receiver_currency","reason_code"];
+  const dto = {};
+  for (const key of required) {
+    if (input?.[key] === undefined || input?.[key] === null || String(input[key]).trim() === "") {
+      throw new Error(`Missing inquiry field: ${key}`);
+    }
+    dto[key] = String(input[key]);
+  }
+  dto.details = input.details == null ? "" : String(input.details);
+  return dto;
+}
+
+
+
+
+====================================================================================================
+
+ملف المصدر: test/crypto.test.js
+
+====================================================================================================
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, privateDecrypt, constants, createDecipheriv } from "node:crypto";
+import { encryptMaalchatPayload, buildPrepareTransferDto, buildExecuteTransferDto } from "../src/crypto.js";
+import { validateInquiryDto } from "../src/index.js";
+
+test("encrypted wrapper has three expected base64 fields and round-trips AES-GCM", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const publicPem = publicKey.export({type:"spki",format:"pem"});
+  const input = JSON.stringify({hello:"rukn"});
+  const wrapper = encryptMaalchatPayload(input, publicPem);
+
+  assert.deepEqual(Object.keys(wrapper).sort(), ["encryptedKey","encryptedPayload","iv"]);
+  // Node 22 blocks PKCS#1 v1.5 privateDecrypt by default; recover the test
+  // encryption block with NO_PADDING and validate/remove the PKCS#1 type-2 pad.
+  const padded = privateDecrypt({key:privateKey,padding:constants.RSA_NO_PADDING},Buffer.from(wrapper.encryptedKey,"base64"));
+  assert.equal(padded[0],0x00);
+  assert.equal(padded[1],0x02);
+  const separator = padded.indexOf(0x00,2);
+  assert.ok(separator > 10);
+  const aesKey = padded.subarray(separator+1);
+  const blob = Buffer.from(wrapper.encryptedPayload,"base64");
+  const iv = Buffer.from(wrapper.iv,"base64");
+  const decipher = createDecipheriv("aes-256-gcm",aesKey,iv,{authTagLength:16});
+  const ciphertext = blob.subarray(0,blob.length-16);
+  const tag = blob.subarray(blob.length-16);
+  decipher.setAuthTag(tag);
+  const clear = Buffer.concat([decipher.update(ciphertext),decipher.final()]).toString("utf8");
+  assert.equal(clear,input);
+  assert.equal(iv.length,12);
+});
+
+test("prepare DTO follows Android IBuraqSendMoneyRequest usage", () => {
+  const dto=buildPrepareTransferDto({log_id:91,amount_in_currency:"25.00",bank_key:"BANK"});
+  assert.deepEqual(dto,{log_id:91,amount:"25.00",bank_key:"BANK"});
+});
+
+test("execute DTO includes OTP and beneficiary flag", () => {
+  const dto=buildExecuteTransferDto({log_id:91,amount_in_currency:"25.00",bank_key:"BANK"},{otp:"123456",saveBeneficiary:true,qrText:"qr"});
+  assert.deepEqual(dto,{log_id:91,amount:"25.00",bank_key:"BANK",otp:"123456",save_beneficiary:true,qr_text:"qr"});
+});
+
+test("inquiry DTO requires the fields discovered in the model", () => {
+  const dto=validateInquiryDto({account_id:"x",account_type:"IBAN",amount:"5",from_account:"bank",sender_currency:"ILS",receiver_currency:"ILS",reason_code:"r"});
+  assert.equal(dto.details,"");
+  assert.throws(()=>validateInquiryDto({account_id:"x"}),/Missing inquiry field/);
+});
+
+
+
+
+====================================================================================================
+
+ملف المصدر: Audit/README.txt
+
+====================================================================================================
+
+حزمة فحص أرشيف مالشات وربط RUKN WALLET.
+ابدأ بقراءة audit_report_ar.md ثم api_endpoints.csv ثم rukn-integration/README.md.
+تم إخفاء أي رمز وصول حساس عُثر عليه في التطبيق وعدم تضمينه في الملفات.
+
+
+
+
+====================================================================================================
+
+ملف المصدر: Audit/api_endpoints.csv
+
+====================================================================================================
+
+﻿Service,HTTP Method,Relative Path,Full URL (API base),Notes
+AppUpdateStatusService,GET,control/versions/android,https://apiproduction.maalchat.ps/rest/control/versions/android,
+BillPaymentService,DELETE,my-bills/{bill-id}/,https://apiproduction.maalchat.ps/rest/my-bills/{bill-id}/,
+BillPaymentService,GET,bill-payments/biller-cats,https://apiproduction.maalchat.ps/rest/bill-payments/biller-cats,
+BillPaymentService,GET,bill-payments/billers/{biller-id}/services,https://apiproduction.maalchat.ps/rest/bill-payments/billers/{biller-id}/services,
+BillPaymentService,GET,bill-payments/categories/{category-id}/billers,https://apiproduction.maalchat.ps/rest/bill-payments/categories/{category-id}/billers,
+BillPaymentService,GET,emr/get-emr-history,https://apiproduction.maalchat.ps/rest/emr/get-emr-history,
+BillPaymentService,GET,mobile-recharge/get-carriers,https://apiproduction.maalchat.ps/rest/mobile-recharge/get-carriers,
+BillPaymentService,GET,mobile-recharge/get-config/{service-id},https://apiproduction.maalchat.ps/rest/mobile-recharge/get-config/{service-id},
+BillPaymentService,GET,mobile-recharge/get-prepaid-billers,https://apiproduction.maalchat.ps/rest/mobile-recharge/get-prepaid-billers,
+BillPaymentService,GET,my-bills/user-billing-services,https://apiproduction.maalchat.ps/rest/my-bills/user-billing-services,
+BillPaymentService,GET,my-bills/{bill-id}/details,https://apiproduction.maalchat.ps/rest/my-bills/{bill-id}/details,
+BillPaymentService,POST,emr/add-payment,https://apiproduction.maalchat.ps/rest/emr/add-payment,
+BillPaymentService,POST,emr/query-account,https://apiproduction.maalchat.ps/rest/emr/query-account,
+BillPaymentService,POST,mobile-recharge/esadad-prepaid-payment,https://apiproduction.maalchat.ps/rest/mobile-recharge/esadad-prepaid-payment,
+BillPaymentService,POST,mobile-recharge/esadad-prepaid-payment-validation,https://apiproduction.maalchat.ps/rest/mobile-recharge/esadad-prepaid-payment-validation,
+BillPaymentService,POST,mobile-recharge/prepaid-with-cat-payment,https://apiproduction.maalchat.ps/rest/mobile-recharge/prepaid-with-cat-payment,
+BillPaymentService,POST,mobile-recharge/prepaid-with-cat-validation,https://apiproduction.maalchat.ps/rest/mobile-recharge/prepaid-with-cat-validation,
+BillPaymentService,POST,mobile-recharge/recharge,https://apiproduction.maalchat.ps/rest/mobile-recharge/recharge,
+BillPaymentService,POST,my-bills,https://apiproduction.maalchat.ps/rest/my-bills,
+BillPaymentService,POST,my-bills/due-bills,https://apiproduction.maalchat.ps/rest/my-bills/due-bills,
+BillPaymentService,POST,my-bills/otp,https://apiproduction.maalchat.ps/rest/my-bills/otp,
+BillPaymentService,POST,my-bills/pay,https://apiproduction.maalchat.ps/rest/my-bills/pay,
+BillPaymentService,PUT,my-bills/{bill-id}/nickname,https://apiproduction.maalchat.ps/rest/my-bills/{bill-id}/nickname,
+ChatService,POST,chats/insert-chat-message,https://apiproduction.maalchat.ps/rest/chats/insert-chat-message,
+ChatService,POST,messages/ejabberd/delivery,https://apiproduction.maalchat.ps/rest/messages/ejabberd/delivery,
+ChatsService,GET,chats/rooms,https://apiproduction.maalchat.ps/rest/chats/rooms,
+ChatsService,GET,rooms/{roomId}/messages,https://apiproduction.maalchat.ps/rest/rooms/{roomId}/messages,
+ChatsService,POST,chat/room/single,https://apiproduction.maalchat.ps/rest/chat/room/single,
+ChatsService,POST,chat/rooms/{roomId}/upload,https://apiproduction.maalchat.ps/rest/chat/rooms/{roomId}/upload,
+ContactsService,POST,user/v2/contacts/sync,https://apiproduction.maalchat.ps/rest/user/v2/contacts/sync,
+CreditCardService,DELETE,payment/cards/{cardId},https://apiproduction.maalchat.ps/rest/payment/cards/{cardId},
+CreditCardService,GET,payment/cards,https://apiproduction.maalchat.ps/rest/payment/cards,
+CreditCardService,POST,payment/cards,https://apiproduction.maalchat.ps/rest/payment/cards,
+CreditCardService,POST,payment/intent/confirm,https://apiproduction.maalchat.ps/rest/payment/intent/confirm,
+CreditCardService,POST,payment/intent/{cardID},https://apiproduction.maalchat.ps/rest/payment/intent/{cardID},
+DigitalVouchersService,GET,brands,https://apiproduction.maalchat.ps/rest/brands,
+DigitalVouchersService,GET,brands,https://apiproduction.maalchat.ps/rest/brands,
+DigitalVouchersService,GET,brands/categories,https://apiproduction.maalchat.ps/rest/brands/categories,
+DigitalVouchersService,GET,brands/{brand-id}/v2/stores,https://apiproduction.maalchat.ps/rest/brands/{brand-id}/v2/stores,
+DigitalVouchersService,GET,brands/{brandId},https://apiproduction.maalchat.ps/rest/brands/{brandId},
+DigitalVouchersService,GET,brands/{brandId}/vouchers,https://apiproduction.maalchat.ps/rest/brands/{brandId}/vouchers,
+DigitalVouchersService,GET,vouchers/get-purchased-voucher-qr/{purchased_id},https://apiproduction.maalchat.ps/rest/vouchers/get-purchased-voucher-qr/{purchased_id},
+DigitalVouchersService,GET,vouchers/purchases,https://apiproduction.maalchat.ps/rest/vouchers/purchases,
+DigitalVouchersService,GET,vouchers/purchases-donation,https://apiproduction.maalchat.ps/rest/vouchers/purchases-donation,
+DigitalVouchersService,GET,vouchers/{voucherId},https://apiproduction.maalchat.ps/rest/vouchers/{voucherId},
+DigitalVouchersService,POST,vouchers/purchases/{voucher-id},https://apiproduction.maalchat.ps/rest/vouchers/purchases/{voucher-id},
+IPApiLocationServices,GET,json,https://apiproduction.maalchat.ps/rest/json,
+MaalchatAuthenticationService,GET,user,https://apiproduction.maalchat.ps/rest/user,
+MaalchatAuthenticationService,GET,user/additional-info-data,https://apiproduction.maalchat.ps/rest/user/additional-info-data,
+MaalchatAuthenticationService,GET,user/userSignupStatus,https://apiproduction.maalchat.ps/rest/user/userSignupStatus,
+MaalchatAuthenticationService,POST,auth/v1/change-password,https://apiproduction.maalchat.ps/rest/auth/v1/change-password,
+MaalchatAuthenticationService,POST,auth/v1/fast-login,https://apiproduction.maalchat.ps/rest/auth/v1/fast-login,
+MaalchatAuthenticationService,POST,auth/v1/forget-password,https://apiproduction.maalchat.ps/rest/auth/v1/forget-password,
+MaalchatAuthenticationService,POST,auth/v1/set-user-password,https://apiproduction.maalchat.ps/rest/auth/v1/set-user-password,
+MaalchatAuthenticationService,POST,auth/v1/validate-password,https://apiproduction.maalchat.ps/rest/auth/v1/validate-password,
+MaalchatAuthenticationService,POST,auth/v3/log-in,https://apiproduction.maalchat.ps/rest/auth/v3/log-in,
+MaalchatAuthenticationService,POST,auth/v4/sign-up,https://apiproduction.maalchat.ps/rest/auth/v4/sign-up,
+MaalchatAuthenticationService,PUT,user/change-user-password,https://apiproduction.maalchat.ps/rest/user/change-user-password,
+MaalchatAuthenticationService,PUT,user/update-user-password,https://apiproduction.maalchat.ps/rest/user/update-user-password,
+MaalchatAuthenticationService,PUT,user/updateUserProfile,https://apiproduction.maalchat.ps/rest/user/updateUserProfile,
+MaalchatAuthenticationService,PUT,user/v2,https://apiproduction.maalchat.ps/rest/user/v2,
+MoneyTransferService,GET,money-transfers/charges/{charge-id},https://apiproduction.maalchat.ps/rest/money-transfers/charges/{charge-id},Internal Maalchat wallet transfer route
+MoneyTransferService,GET,money-transfers/details/{request-id},https://apiproduction.maalchat.ps/rest/money-transfers/details/{request-id},Internal Maalchat wallet transfer route
+MoneyTransferService,GET,money-transfers/notifications/{notification-id},https://apiproduction.maalchat.ps/rest/money-transfers/notifications/{notification-id},Internal Maalchat wallet transfer route
+MoneyTransferService,POST,money-requests,https://apiproduction.maalchat.ps/rest/money-requests,Internal Maalchat wallet transfer route
+MoneyTransferService,POST,money-transfers/q-pay/transfer,https://apiproduction.maalchat.ps/rest/money-transfers/q-pay/transfer,Internal Maalchat wallet transfer route
+MoneyTransferService,POST,money-transfers/v2/direct/transfer,https://apiproduction.maalchat.ps/rest/money-transfers/v2/direct/transfer,Internal Maalchat wallet transfer route
+MoneyTransferService,PUT,money-transfers/{request-id}/{RESPONSE},https://apiproduction.maalchat.ps/rest/money-transfers/{request-id}/{RESPONSE},Internal Maalchat wallet transfer route
+UploadImageService,POST,files/v2/profilepictures/upload,https://apiproduction.maalchat.ps/rest/files/v2/profilepictures/upload,
+UploadImageService,POST,image-upload/errors/insert,https://apiproduction.maalchat.ps/rest/image-upload/errors/insert,
+UploadImageService,POST,user/v2/faceImage/upload,https://apiproduction.maalchat.ps/rest/user/v2/faceImage/upload,
+UploadImageService,POST,user/v2/identityImages/upload,https://apiproduction.maalchat.ps/rest/user/v2/identityImages/upload,
+UserBlockService,POST,user/blocklist,https://apiproduction.maalchat.ps/rest/user/blocklist,
+UserProfileService,DELETE,user/ips/account-delete,https://apiproduction.maalchat.ps/rest/user/ips/account-delete,IPS/IBuraq-related route exposed by Maalchat backend
+UserProfileService,DELETE,user/ips/delete-beneficary/{beneficiary_id},https://apiproduction.maalchat.ps/rest/user/ips/delete-beneficary/{beneficiary_id},IPS/IBuraq-related route exposed by Maalchat backend
+UserProfileService,DELETE,user/logout,https://apiproduction.maalchat.ps/rest/user/logout,
+UserProfileService,GET,public/areas,https://apiproduction.maalchat.ps/rest/public/areas,
+UserProfileService,GET,public/preferences,https://apiproduction.maalchat.ps/rest/public/preferences,
+UserProfileService,GET,user,https://apiproduction.maalchat.ps/rest/user,
+UserProfileService,GET,user/contacts/search,https://apiproduction.maalchat.ps/rest/user/contacts/search,
+UserProfileService,GET,user/get-generated-qr/{qrcode},https://apiproduction.maalchat.ps/rest/user/get-generated-qr/{qrcode},
+UserProfileService,GET,user/juser,https://apiproduction.maalchat.ps/rest/user/juser,
+UserProfileService,GET,user/search/{phone},https://apiproduction.maalchat.ps/rest/user/search/{phone},
+UserProfileService,GET,user/{userId},https://apiproduction.maalchat.ps/rest/user/{userId},
+UserProfileService,POST,user/consume-qr-voucher,https://apiproduction.maalchat.ps/rest/user/consume-qr-voucher,
+UserProfileService,POST,user/fetch-qr_data,https://apiproduction.maalchat.ps/rest/user/fetch-qr_data,
+UserProfileService,POST,user/generate-qr,https://apiproduction.maalchat.ps/rest/user/generate-qr,
+UserProfileService,POST,user/ips/register,https://apiproduction.maalchat.ps/rest/user/ips/register,IPS/IBuraq-related route exposed by Maalchat backend
+UserProfileService,PUT,user/approveUserMediaUsage,https://apiproduction.maalchat.ps/rest/user/approveUserMediaUsage,
+UserProfileService,PUT,user/fcmToken,https://apiproduction.maalchat.ps/rest/user/fcmToken,
+UserProfileService,PUT,user/ips/update-account,https://apiproduction.maalchat.ps/rest/user/ips/update-account,IPS/IBuraq-related route exposed by Maalchat backend
+UserProfileService,PUT,user/ips/update-beneficiary,https://apiproduction.maalchat.ps/rest/user/ips/update-beneficiary,IPS/IBuraq-related route exposed by Maalchat backend
+UserProfileService,PUT,user/settings,https://apiproduction.maalchat.ps/rest/user/settings,
+WalletService,GET,friends/suggested,https://apiproduction.maalchat.ps/rest/friends/suggested,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,ips/get-ips-banks,https://apiproduction.maalchat.ps/rest/ips/get-ips-banks,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,ips/get-ips-request/{id},https://apiproduction.maalchat.ps/rest/ips/get-ips-request/{id},IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,ips/get-ips-requests-list,https://apiproduction.maalchat.ps/rest/ips/get-ips-requests-list,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,ips/get-ips-sendmoney-reasons,https://apiproduction.maalchat.ps/rest/ips/get-ips-sendmoney-reasons,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,ips/get-others-refund-requests-list,https://apiproduction.maalchat.ps/rest/ips/get-others-refund-requests-list,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,ips/get-refund-requests-list,https://apiproduction.maalchat.ps/rest/ips/get-refund-requests-list,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,ips/get-send-money-data,https://apiproduction.maalchat.ps/rest/ips/get-send-money-data,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,money-transfers/charges/{charge-id},https://apiproduction.maalchat.ps/rest/money-transfers/charges/{charge-id},IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,money-transfers/details/{request-id},https://apiproduction.maalchat.ps/rest/money-transfers/details/{request-id},IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,notifications,https://apiproduction.maalchat.ps/rest/notifications,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,notifications/badge,https://apiproduction.maalchat.ps/rest/notifications/badge,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,notifications/{notification-id},https://apiproduction.maalchat.ps/rest/notifications/{notification-id},IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,user/ips/get-user-ips-account,https://apiproduction.maalchat.ps/rest/user/ips/get-user-ips-account,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,GET,wallet,https://apiproduction.maalchat.ps/rest/wallet,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/add-refund-request,https://apiproduction.maalchat.ps/rest/ips/add-refund-request,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/add-rtp-request,https://apiproduction.maalchat.ps/rest/ips/add-rtp-request,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/approve-refund-request,https://apiproduction.maalchat.ps/rest/ips/approve-refund-request,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/confirm-add-refund-request-otp,https://apiproduction.maalchat.ps/rest/ips/confirm-add-refund-request-otp,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/direct-received-money-return,https://apiproduction.maalchat.ps/rest/ips/direct-received-money-return,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/inquire-external-account,https://apiproduction.maalchat.ps/rest/ips/inquire-external-account,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/inquire-ips-alias-account,https://apiproduction.maalchat.ps/rest/ips/inquire-ips-alias-account,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/prepare-direct-return-money,https://apiproduction.maalchat.ps/rest/ips/prepare-direct-return-money,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/reject-refund-request,https://apiproduction.maalchat.ps/rest/ips/reject-refund-request,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/send-approve-refund-request-otp,https://apiproduction.maalchat.ps/rest/ips/send-approve-refund-request-otp,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/v2/prepare-send-money,https://apiproduction.maalchat.ps/rest/ips/v2/prepare-send-money,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,POST,ips/v2/send-money,https://apiproduction.maalchat.ps/rest/ips/v2/send-money,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,PUT,ips/set-ips-notification-read/{id},https://apiproduction.maalchat.ps/rest/ips/set-ips-notification-read/{id},IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,PUT,money-requests/{moneyRequestId}/{RESPONSE},https://apiproduction.maalchat.ps/rest/money-requests/{moneyRequestId}/{RESPONSE},IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,PUT,user/ips/set-ips-default-account,https://apiproduction.maalchat.ps/rest/user/ips/set-ips-default-account,IPS/IBuraq-related route exposed by Maalchat backend
+WalletService,PUT,user/nationalId,https://apiproduction.maalchat.ps/rest/user/nationalId,IPS/IBuraq-related route exposed by Maalchat backend
+WalletTopUpService,GET,agents,https://apiproduction.maalchat.ps/rest/agents,
+WalletTransactionsService,GET,money-transactions,https://apiproduction.maalchat.ps/rest/money-transactions,
+WalletTransactionsService,GET,money-transactions/iburaq,https://apiproduction.maalchat.ps/rest/money-transactions/iburaq,
+WalletTransactionsService,GET,money-transactions/iburaq/search,https://apiproduction.maalchat.ps/rest/money-transactions/iburaq/search,
+WalletTransactionsService,GET,money-transactions/iburaq/stats/totals,https://apiproduction.maalchat.ps/rest/money-transactions/iburaq/stats/totals,
+WalletTransactionsService,GET,money-transactions/search,https://apiproduction.maalchat.ps/rest/money-transactions/search,
+WalletTransactionsService,GET,money-transactions/stats/totals,https://apiproduction.maalchat.ps/rest/money-transactions/stats/totals,
+WalletTransactionsService,GET,money-transactions/with/{user-id},https://apiproduction.maalchat.ps/rest/money-transactions/with/{user-id},
+WalletTransactionsService,GET,money-transactions/with/{user-id},https://apiproduction.maalchat.ps/rest/money-transactions/with/{user-id},
+WalletTransactionsService,GET,money-transactions/with/{user-id}/stats/totals,https://apiproduction.maalchat.ps/rest/money-transactions/with/{user-id}/stats/totals,
+WalletTransactionsService,POST,money-transactions/csv,https://apiproduction.maalchat.ps/rest/money-transactions/csv,
+WalletTransactionsService,POST,money-transactions/iburaq/csv,https://apiproduction.maalchat.ps/rest/money-transactions/iburaq/csv,
+WalletTransactionsService,POST,money-transactions/with/{otherUserId}/csv,https://apiproduction.maalchat.ps/rest/money-transactions/with/{otherUserId}/csv,
+
+
+
+
+====================================================================================================
+
+ملف المصدر: Audit/audit_report_ar.md
+
+====================================================================================================
+
+# تقرير فحص أرشيف مالشات وربط RUKN WALLET
+تاريخ الفحص: 2026-12-08
+
+## 1) النتيجة التنفيذية
+
+**الأرشيف الذي تم فحصه ليس سورس مشروع RUKN WALLET.** محتواه تفريغ/مصادر تطبيق Android باسم `com.trigger.maalchat`، الإصدار `5.1.2`، رقم البناء `82`، وبناء Release. يتضمن 23,511 ملف Java داخل الأرشيف إجمالاً، منها 777 ملفاً ضمن حزمة التطبيق `com/trigger/maalchat` تم تحليلها لتحديد طبقة الشبكة وخدمات المحفظة وIPS.
+
+المتاح في هذا الأرشيف هو تطبيق عميل يتصل بخادم مالشات، ويستدعي مسارات IPS من خلال خادم مالشات. لا توجد أدلة في الملفات المفحوصة على أن هذه المسارات هي عناوين IPS/IBuraq المباشرة لدى البنك أو مشغل المقاصة. لذلك يجب التعامل معها كـ **واجهات Backend وسيطة خاصة بمالشات**، وليس كتوثيق رسمي لمزود IPS يمكن نقله حرفياً إلى RUKN.
+
+## 2) الخوادم وعناوين الاتصال
+
+| الاستخدام | العنوان المستخرج | المصدر/الحالة |
+|---|---|---|
+| REST API الأساسي | `https://apiproduction.maalchat.ps/rest/` | `BuildConfig.MAALCHAT_BASE_URL` |
+| Chat REST API | `https://chat.maalchat.ps/api/v1/` | `BuildConfig.CHAT_BASE_URL` |
+| Chat media host | `https://chat.maalchat.ps` | `BuildConfig.CHAT_MEDIA_BASE_URL` |
+| Chat socket | `ws://chat.maalchat.ps/ws` | `BuildConfig.CHAT_SOCKET_URL`؛ غير مشفر WebSocket، لا تستخدمه كقناة مالية |
+| Chat host name | `chatproduction.maalchat.ps` | `BuildConfig.CHAT_HOST_NAME` |
+
+المسارات النسبية في `api_endpoints.csv` تُركّب على REST API الأساسي أعلاه. لم يظهر في إعدادات التطبيق عنوان مستقل واضح لخادم IPS خارجي.
+
+## 3) طبقة Retrofit / OkHttp
+
+الملفات الرئيسية:
+- `communications/service/ClientJSONServicesGenerator.java`
+- `communications/service/ClientMultipartFormServicesGenerator.java`
+- `communications/service/ClientChatServicesGenerator.java`
+- `communications/service/ThirdPartyServicesJSONClientServicesGenerator.java`
+- `services/WalletService.java`
+- `services/UserProfileService.java`
+- `services/MoneyTransferService.java`
+- `services/WalletTransactionsService.java`
+
+الخصائص المستخرجة:
+- Retrofit مع Gson converter، وتنسيق تاريخ مضبوط من `Configurations.DATE_FORMAT`.
+- `Content-Type: application/json` لطلبات JSON.
+- `User-Agent` مأخوذ من `Configurations.HTTP_USER_AGENT_HEADER_VALUE`.
+- مهلات JSON: اتصال/قراءة/كتابة 60 ثانية تقريباً.
+- عميل الخدمات الخارجية: 30 ثانية.
+- `HttpLoggingInterceptor` موجود، ومستوى التسجيل من `Configurations.HTTP_LOGGING_LEVEL`.
+- Connection pool: 25 اتصالاً، مدة 5 دقائق في عميل JSON.
+- Redirects وSSL redirects مفعّلان.
+- Interceptor يضيف الترويسات، ويتعامل مع HTTP 401 بانتهاء الجلسة وإظهار شاشة تسجيل الدخول.
+
+## 4) المصادقة والتوكن
+
+المثبت من الشيفرة:
+- تسجيل الدخول يعيد كائن `LoginMessage` وفيه `authToken`.
+- يُحفظ التوكن في SharedPreferences تحت المفتاح `prefs_maalchat_settings.access_token`.
+- ترويسة REST الأساسية اسمها `Authorization-Token`، وقيمتها التوكن المحفوظ.
+- يوجد Header إضافي اسمه `Maalchat-Token` في مسار التسجيل/تهيئة الحساب فقط، ويُشتق في التطبيق من رقم الهاتف وبيانات زمن UTC وMD5.
+- في حالة 401، التطبيق يعتبر الجلسة منتهية ويطلب إعادة تسجيل الدخول.
+
+**لم أجد في واجهات الخدمة المستخرجة مسار refresh-token أو refresh-token grant أو endpoint واضحاً لتجديد التوكن.** لا تفترض أن `Authorization: Bearer` هو المطلوب؛ التطبيق يستخدم `Authorization-Token` في REST API. ولا يوجد ما يثبت أن التوكن طويل العمر.
+
+تنبيه: لا تنقل آلية `Maalchat-Token` أو اشتقاق MD5 إلى RUKN. هي آلية داخلية خاصة بتطبيق مالشات ولا تمثل معيار مصادقة لمزود خارجي.
+
+## 5) IPS / IBuraq – المسارات المثبتة
+
+المسارات التالية موجودة في `WalletService.java` و`UserProfileService.java`:
+
+| الطريقة | المسار | الغرض حسب اسم الدالة |
+|---|---|---|
+| GET | `ips/get-ips-banks` | قائمة البنوك |
+| GET | `ips/get-send-money-data` | بيانات شاشة إرسال الأموال: بنوك ومستفيدون وأسباب |
+| GET | `ips/get-ips-sendmoney-reasons` | أسباب التحويل |
+| POST | `ips/inquire-external-account` | الاستعلام عن حساب خارجي |
+| POST | `ips/inquire-ips-alias-account` | الاستعلام عن حساب Alias |
+| POST | `ips/v2/prepare-send-money` | تجهيز التحويل |
+| POST | `ips/v2/send-money` | تنفيذ التحويل |
+| GET | `ips/get-ips-requests-list` | قائمة طلبات IPS |
+| GET | `ips/get-ips-request/{id}` | تفاصيل طلب IPS |
+| GET | `ips/get-refund-requests-list` | طلبات الاسترداد الخاصة بالمستخدم |
+| GET | `ips/get-others-refund-requests-list` | طلبات استرداد واردة/لأطراف أخرى |
+| POST | `ips/add-refund-request` | إنشاء طلب استرداد |
+| POST | `ips/approve-refund-request` | الموافقة على الاسترداد |
+| POST | `ips/reject-refund-request` | رفض الاسترداد |
+| POST | `ips/send-approve-refund-request-otp` | إرسال OTP للموافقة |
+| POST | `ips/confirm-add-refund-request-otp` | تأكيد OTP لإضافة طلب استرداد |
+| POST | `ips/direct-received-money-return` | إرجاع مبلغ مستلم مباشرة |
+| POST | `ips/prepare-direct-return-money` | تجهيز إرجاع مبلغ |
+| POST | `ips/add-rtp-request` | إضافة طلب دفع/تحصيل RTP |
+| PUT | `ips/set-ips-notification-read/{id}` | تحديد إشعار كمقروء |
+| GET | `user/ips/get-user-ips-account` | حساب IPS للمستخدم |
+| POST | `user/ips/register` | تسجيل حساب IPS |
+| PUT | `user/ips/update-account` | تحديث حساب IPS |
+| PUT | `user/ips/update-beneficiary` | تحديث مستفيد |
+| DELETE | `user/ips/delete-beneficary/{beneficiary_id}` | حذف مستفيد |
+| DELETE | `user/ips/account-delete` | حذف/إلغاء حساب IPS |
+| PUT | `user/ips/set-ips-default-account` | تعيين الحساب الافتراضي |
+
+ملاحظة مهمة: بعض أسماء المسارات بها تهجئة غير معتادة مثل `delete-beneficary`؛ حافظ على النص كما ورد في التطبيق ولا تصححه عند الاختبار.
+
+## 6) التحقق من المستفيد ورقم الجوال
+
+وجدت نموذج `InquireIPSAccountRequest` وواجهة `inquireIPSAccount()` التي ترسل إلى:
+`POST /ips/inquire-external-account`
+
+حقول النموذج المعلنة:
+- `account_id`
+- `account_type`
+- `amount`
+- `details`
+- `from_account`
+- `reason_code`
+- `receiver_currency`
+- `sender_currency`
+
+والاستجابة `InquireIPSAccountResponse` تحتوي حقولاً مثل:
+- `receiver_id`
+- `receiver_name`
+- `bank_key`
+- `bank_name_ar` و`bank_name_en`
+- `bank_type`
+- `currency`
+- `amount` و`amount_in_currency`
+- `fees`
+- `exchange_rate`
+- `log_id`
+- `note`
+- `reason_text_ar` و`reason_text_en`
+- `recipient_user`
+
+كما يوجد `POST /ips/inquire-ips-alias-account` ويستخدم نموذج الطلب نفسه، ويعيد قائمة `IPSAliasBankItem`.
+
+**لم أجد في نموذج الطلب حقلاً باسم `mobileNumber`، ولم أجد مساراً باسم `checkPayToFriendAccount` أو endpoint مستقلاً مؤكداً للبحث برقم الجوال وجلب الاسم.** توجد خدمة بحث داخل مستخدمي مالشات `GET user/search/{phone}` و`GET user/contacts/search?m=...`، لكنها ليست دليلاً على أنها تحقق مستفيد IPS خارجياً.
+
+## 7) تجهيز التحويل وتنفيذه
+
+التدفق الذي تدعمه أسماء الدوال والأنواع:
+1. جلب بيانات التحويل والبنوك والأسباب: `GET ips/get-send-money-data`.
+2. الاستعلام عن الحساب الخارجي أو Alias: POST إلى أحد مساري inquiry.
+3. تجهيز التحويل: `POST ips/v2/prepare-send-money`.
+4. تنفيذ التحويل: `POST ips/v2/send-money`.
+5. متابعة الحالة عبر قوائم/تفاصيل IPS، أو تفاصيل معاملات المال:
+   - `GET ips/get-ips-requests-list`
+   - `GET ips/get-ips-request/{id}`
+   - `GET money-transfers/details/{request-id}`
+   - `GET money-transfers/charges/{charge-id}`
+
+طلب التنفيذ والتجهيز يستقبلان `MaalchatEncryptionUtils.EncryptedRequest` وليس JSON عاديّاً حسب تعريف Retrofit. البنية الخارجية لهذا الغلاف:
+```json
+{
+  "encryptedKey": "BASE64_RSA_ENCRYPTED_AES_KEY",
+  "encryptedPayload": "BASE64_AES_GCM_CIPHERTEXT_AND_TAG",
+  "iv": "BASE64_12_BYTE_IV"
+}
+```
+تشفير التطبيق:
+- AES-256-GCM
+- IV بطول 12 بايت
+- GCM tag بطول 128 bit
+- مفتاح AES يُشفّر بمفتاح RSA عام باستخدام `RSA/ECB/PKCS1Padding`
+- النص الأصلي JSON UTF-8
+
+لم يظهر في الملفات المفحوصة تعريف موثوق لحقول JSON الداخلية غير المشفرة الخاصة بعملية `prepare-send-money` و`send-money`؛ لا تخمّنها ولا تستخدم نموذج `IBuraqSendMoneyRequest` لهذه المسارات من دون إثبات، فهذا النموذج موجود لكن لم يظهر ربطه مباشرةً بهذين المسارين في تعريف Retrofit.
+
+## 8) نماذج بيانات إضافية
+
+- `SendMoneyDataResponse`: `ips_banks`, `beneficiaries`, `send_money_reasons`.
+- `Beneficiary`: `id`, `nickname`, `owner_name`, `account_id`, `account_type`, `account_currency`, `bank`.
+- `IPSAliasBankItem`: `bank_key`, `bank_name_ar`, `bank_name_en`, `account_currency`, `account_type`, `reason_code`, `amount`, `details`, `owner_name`, `account_id`, `bank_logo`.
+- `IPSUserAccountResponse`: `ips_account`, `ips_register_terms_ar`, `ips_register_terms_en`, `ips_status`, `is_default`, `other_accounts_banks`, `ips_notifications_count`.
+- `IPSNotification`: `bizMessageId`, `messageId`, `middlewareRecallMessageId`, `middlewareTransactionId`, `moneyTransaction`, `requestDirection`, `status`, `type`, `ipsBank`, `isRead`.
+- `IPSNotificationsResponse`: `data`, `page`, `size`, `total`.
+- `IBuraqSendMoneyRequest` (نموذج موجود، لكن لا تربطه تلقائياً بمسار v2): `amount`, `bank_key`, `log_id`, `otp`, `qr_text`, `save_beneficiary`.
+- `RegisterIPSAccountRequest`: `set_default_account`.
+- `UpdateIPSAccountRequest`: `accountId`, `accountProprietary`, `accountType`, `addressLine`, `birthDate`, `cityOfBirth`, `clientId`, `ctryOfBirth`, `defaultAccount`, `dstrctName`, `fullName`, `mobileNumber`, `phoneNumber`, `provinceOfBirth`, `strtName`, `twnName`.
+
+## 9) معاملات مالشات الداخلية – ليست بالضرورة IPS
+
+`MoneyTransferService.java` يعرّف:
+- `POST money-transfers/v2/direct/transfer` — تحويل داخلي مشفّر.
+- `POST money-transfers/q-pay/transfer` — طلب تحويل Q-Pay.
+- `POST money-requests` — إنشاء طلب أموال.
+- `PUT money-transfers/{request-id}/{RESPONSE}` — قبول/رفض طلب تحويل.
+- `GET money-transfers/charges/{charge-id}` و`GET money-transfers/notifications/{notification-id}` و`GET money-transfers/details/{request-id}` — الاستعلام عن تفاصيل.
+
+هذه واجهات محفظة مالشات، لا تفترض أنها واجهات RUKN أو مزود IPS المباشر.
+
+## 10) JSON ونتائج الاستجابة
+
+تحدد Retrofit نوع الاستجابة في تعريف كل دالة:
+- `Call<InquireIPSAccountResponse>` لمسار inquiry.
+- `Call<GeneralApiResponse>` لمسار prepare.
+- `Call<MoneyTransaction>` لمسار send.
+- `Call<IPSNotificationsResponse>` للقوائم.
+- `Call<IPSNotification>` لتفاصيل طلب IPS.
+
+لم يتضمن الأرشيف سجلات HTTP فعلية أو عينات JSON كاملة من الخادم (request/response bodies) لهذه العمليات. لذلك أسماء الحقول أعلاه مستخرجة من DTOs، أما envelope العام، رموز النجاح/الفشل، وأسماء رسائل الخطأ الفعلية فتحتاج استجابة حقيقية من بيئة اختبار أو وثائق المزود.
+
+## 11) قواعد البيانات والتخزين المحلي
+
+- لم تظهر قاعدة Room أو Realm ضمن حزمة التطبيق.
+- يوجد `database/ChatDbHelper.java` ويستخدم SQLiteOpenHelper لقاعدة محادثات محلية.
+- توجد SharedPreferences لتخزين تفضيلات المستخدم والتوكن؛ المفتاح الظاهر للتوكن هو `prefs_maalchat_settings.access_token`.
+- لا توجد في الأرشيف قاعدة بيانات RUKN أو schema لجداول مالية محلية.
+- لا تنسخ تخزين التوكن في SharedPreferences غير المشفر إلى تطبيق RUKN؛ استخدم مخزناً آمناً على الخادم أو Android Keystore بحسب المعمارية.
+
+## 12) بيانات اعتماد/أسرار داخل الحزمة
+
+عثر الفحص على قيمة وصول طويلة خاصة بخدمة Dropbox ضمن `BuildConfig.java`. لم أدرجها في التقرير أو ملفات الدمج لأنها سرّية، ووجودها داخل تطبيق Android يعني أنها قابلة للاستخراج من أي نسخة منشورة. تعامل معها كبيانات مكشوفة:
+1. ألغِ/دوّر الرمز لدى Dropbox فوراً.
+2. افحص سجلات الاستخدام بحثاً عن نشاط غير معتاد.
+3. انقل أي أسرار جديدة إلى خادم RUKN ولا تضعها في تطبيق الهاتف أو ملفات JavaScript الأمامية.
+4. مفتاح `ENC_KEY` الموجود هو مفتاح RSA عام لتشفير الطلبات وفق الكود، وليس المفتاح الخاص الذي يفك التشفير.
+
+## 13) ما يعمل فعلياً وما يحتاج موافقة/اعتماد
+
+**مثبت في الشيفرة (وجود واجهة العميل فقط):**
+- REST base URL وخدمات Retrofit.
+- أسماء المسارات وطرق HTTP.
+- آلية إرسال `Authorization-Token`.
+- نماذج DTO لعدد من عمليات IPS.
+- وجود مرحلتي prepare ثم send المشفرتين.
+- استعلامات القوائم والتفاصيل.
+
+**غير مثبت ولا يمكن تأكيده من هذا الأرشيف وحده:**
+- أن الخادم متاح حالياً أو أن بيانات الدخول تعمل.
+- أن حساب RUKN أو الشركة مخوّل باستخدام IPS.
+- مفاتيح الإنتاج أو حسابات merchant/client أو شهادات التوقيع.
+- مواصفات payload الداخلية المفكوكة لمسارات v2.
+- متطلبات OTP الفعلية وحدود المبالغ والرسوم وقواعد التحقق.
+- وجود endpoint لتجديد token.
+- عناوين IPS المباشرة لدى البنك/المشغل.
+- نتائج معاملات حقيقية أو استجابات HTTP كاملة.
+
+## 14) الملفات المرفقة
+
+- `api_endpoints.csv`: 137 تعريف مسار Retrofit تم استخراجها من واجهات الخدمات، مع طريقة HTTP والمسار والخادم الأساسي.
+- `rukn-integration/`: هيكل Node.js خلفي مستقل للربط، يقرأ العنوان والتوكن من متغيرات البيئة، ولا يضع أسراراً في الواجهة.
+- `rukn-integration/README.md`: تعليمات الدمج والقيود.
+
+**توصية الدمج:** لا تربط RUKN مباشرة بخادم مالشات في الإنتاج قبل موافقة مالك الخدمة وامتلاك بيانات اعتماد مصرح بها. الأفضل بناء Adapter خاص بـ RUKN خلف الخادم، مع واجهة Provider قابلة للاستبدال، واختبارات sandbox، ومراجعة أمنية وتدقيق مالي لكل تحويل.
+
+
+
+
+====================================================================================================
+
+ملف المصدر: Audit/rukn-integration/.env.example
+
+====================================================================================================
+
+# Server-side only. Never expose these values to browser/mobile clients.
+MAALCHAT_API_BASE_URL=https://apiproduction.maalchat.ps/rest/
+MAALCHAT_AUTH_TOKEN=
+MAALCHAT_USER_AGENT=RUKN-WALLET-Backend/1.0
+MAALCHAT_ACCEPT_LANGUAGE=ar
+MAALCHAT_TIMEOUT_MS=30000
+
+
+
+
+====================================================================================================
+
+ملف المصدر: Audit/rukn-integration/README.md
+
+====================================================================================================
+
+# RUKN WALLET – Maalchat adapter scaffold
+
+هذا المجلد **هيكل دمج خلفي** وليس تكاملاً إنتاجياً جاهزاً. بني على واجهات Retrofit المستخرجة من تطبيق Maalchat 5.1.2.
+
+## التشغيل
+1. استخدم Node.js 20 أو أحدث.
+2. انسخ `.env.example` إلى `.env` في بيئة الخادم فقط.
+3. ضع رمز جلسة مصرحاً به في `MAALCHAT_AUTH_TOKEN` من خلال آلية الدخول المعتمدة.
+4. استورد `createMaalchatClient` من `src/maalchatClient.js`.
+
+```js
+import { createMaalchatClient } from "./src/maalchatClient.js";
+
+const api = createMaalchatClient();
+const bankList = await api.ips.getBanks();
+```
+
+## DTO للاستعلام الخارجي (المثبت من الكلاس)
+```js
+const inquiry = {
+  account_id: "ACCOUNT_ID",
+  account_type: "ACCOUNT_TYPE",
+  amount: "AMOUNT",
+  details: "PAYMENT_DETAILS",
+  from_account: "SOURCE_ACCOUNT",
+  reason_code: "REASON_CODE",
+  receiver_currency: "ILS",
+  sender_currency: "ILS"
+};
+const recipient = await api.ips.inquireExternalAccount(inquiry);
+```
+هذه قيم توضيحية لأسماء الحقول فقط، وليست بيانات حقيقية أو تأكيداً بأن كل حقل إلزامي.
+
+## التشفير لمسارات v2
+`prepareSendMoney` و`sendMoney` يستقبلان غلافاً مشفراً (`encryptedKey`, `encryptedPayload`, `iv`) في تطبيق Android. التشفير المرصود AES-256-GCM مع تغليف مفتاح AES باستخدام RSA. لكن payload الداخلي الذي يجب تشفيره لم يظهر كاملاً في المصادر. لا ترسل JSON عاديّاً، ولا تخترع أسماء حقول؛ احصل على schema ومفتاح/اعتماد رسميين من مالك الخدمة قبل التنفيذ.
+
+## الأمان
+- هذا adapter مخصص للخادم فقط.
+- لا تعرض `MAALCHAT_AUTH_TOKEN` أو أي مفاتيح في HTML/JavaScript الأمامي أو تطبيق الهاتف.
+- لا تسجل Authorization headers أو bodies المالية في سجلات الإنتاج.
+- لا تعاود إرسال تحويل تلقائياً بعد timeout؛ استعلم عن الحالة أولاً لتجنب التحويل المكرر.
+- لا يوجد refresh-token endpoint مثبت؛ تعامل مع 401 كجلسة منتهية وأعد المصادقة بالطريقة المعتمدة.
+- لا تستخدم بيئة الإنتاج للاختبار أو مبالغ حقيقية دون موافقة مكتوبة واختبارات sandbox.
+- هذا الكود لا يثبت أن RUKN مخوّل بالاتصال بخادم Maalchat أو IPS.
+
+## نطاق الواجهات
+الـ adapter يعرض فقط نقاط أساسية من `WalletService`. بقية الـ 137 endpoint موثقة في `../api_endpoints.csv`.
+
+
+
+
+====================================================================================================
+
+ملف المصدر: Audit/rukn-integration/package.json
+
+====================================================================================================
+
+{
+  "name": "rukn-maalchat-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-side adapter scaffold based on inspected Maalchat Android client interfaces",
+  "scripts": { "check": "node --check src/maalchatClient.js" },
+  "engines": { "node": ">=20" }
+}
+
+
+
+
+====================================================================================================
+
+ملف المصدر: Audit/rukn-integration/src/ipsDtos.example.js
+
+====================================================================================================
+
+/**
+ * Field inventories transcribed from the inspected Java DTOs.
+ * These are examples/documentation only; requiredness and enum values
+ * must be confirmed by the service owner.
+ */
+export const InquireIPSAccountRequestFields = [
+  "account_id", "account_type", "amount", "details",
+  "from_account", "reason_code", "receiver_currency", "sender_currency"
+];
+
+export const InquireIPSAccountResponseFields = [
+  "amount", "amount_in_currency", "bank_key", "bank_logo",
+  "bank_name_ar", "bank_name_en", "bank_type", "currency",
+  "exchange_rate", "fees", "log_id", "note", "reason_text_ar",
+  "reason_text_en", "receiver_id", "receiver_name", "recipient_user"
+];
+
+export const EncryptedRequestFields = [
+  "encryptedKey", "encryptedPayload", "iv"
+];
+
+export const SendMoneyDataResponseFields = [
+  "ips_banks", "beneficiaries", "send_money_reasons"
+];
+
+
+
+
+====================================================================================================
+
+ملف المصدر: Audit/rukn-integration/src/maalchatClient.js
+
+====================================================================================================
+
+/**
+ * Server-side-only API adapter.
+ * Based on the inspected Android Retrofit interface declarations.
+ * Do not call this module from browser code; do not hardcode credentials.
+ */
+const DEFAULT_BASE_URL = "https://apiproduction.maalchat.ps/rest/";
+
+export class MaalchatApiError extends Error {
+  constructor(message, status, payload) {
+    super(message);
+    this.name = "MaalchatApiError";
+    this.status = status;
+    this.payload = payload;
+  }
+}
+
+export function createMaalchatClient({
+  baseUrl = process.env.MAALCHAT_API_BASE_URL || DEFAULT_BASE_URL,
+  token = process.env.MAALCHAT_AUTH_TOKEN || "",
+  userAgent = process.env.MAALCHAT_USER_AGENT || "RUKN-WALLET-Backend/1.0",
+  language = process.env.MAALCHAT_ACCEPT_LANGUAGE || "ar",
+  timeoutMs = Number(process.env.MAALCHAT_TIMEOUT_MS || 30000),
+  fetchImpl = fetch
+} = {}) {
+  const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+
+  async function request(method, path, { query, body, headers = {} } = {}) {
+    if (!token) throw new Error("Missing MAALCHAT_AUTH_TOKEN; configure it server-side.");
+    const url = new URL(path.replace(/^\/+/, ""), normalizedBase);
+    if (query) {
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+      }
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetchImpl(url, {
+        method,
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json",
+          "User-Agent": userAgent,
+          "Authorization-Token": token,
+          "Accept-Language": language,
+          ...headers
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal
+      });
+
+      const raw = await response.text();
+      let payload = null;
+      if (raw) {
+        try { payload = JSON.parse(raw); }
+        catch { payload = { rawText: raw.slice(0, 2000) }; }
+      }
+      if (response.status === 401) {
+        throw new MaalchatApiError("Session expired (HTTP 401). No refresh-token route was found in the inspected client; re-authenticate through the authorized login flow.", 401, payload);
+      }
+      if (!response.ok) {
+        throw new MaalchatApiError(`Maalchat API returned HTTP ${response.status}`, response.status, payload);
+      }
+      return payload;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  return {
+    request,
+    ips: {
+      getBanks: () => request("GET", "ips/get-ips-banks"),
+      getSendMoneyData: () => request("GET", "ips/get-send-money-data"),
+      getSendMoneyReasons: () => request("GET", "ips/get-ips-sendmoney-reasons"),
+      inquireExternalAccount: (dto) => request("POST", "ips/inquire-external-account", { body: dto }),
+      inquireAliasAccount: (dto) => request("POST", "ips/inquire-ips-alias-account", { body: dto }),
+      // The inspected Retrofit interface requires an encrypted wrapper here.
+      // Supply a provider-approved encryption implementation and verified plaintext schema.
+      prepareSendMoney: (encryptedRequest) => request("POST", "ips/v2/prepare-send-money", { body: encryptedRequest }),
+      sendMoney: (encryptedRequest) => request("POST", "ips/v2/send-money", { body: encryptedRequest }),
+      getRequests: ({ page, len, srtd } = {}) =>
+        request("GET", "ips/get-ips-requests-list", { query: { page, len, srtd } }),
+      getRequest: (id) => request("GET", `ips/get-ips-request/${encodeURIComponent(id)}`),
+      getMyAccount: () => request("GET", "user/ips/get-user-ips-account")
+    },
+    transactions: {
+      getByRequestId: (id) => request("GET", `money-transfers/details/${encodeURIComponent(id)}`),
+      getByChargeId: (id) => request("GET", `money-transfers/charges/${encodeURIComponent(id)}`)
+    }
+  };
+}
+
+
+
+
+قائمة بنوك تعلن رسمياً عن خدمة iBURAQ (أمثلة موثقة، وليست قائمة ضمانية لحساب Maalchat)
+-----------------------------------------------------------------------------------------------
+1) بنك فلسطين — صفحة iBURAQ الرسمية:
+https://www.bankofpalestine.com/ar/personal/electronic-services/digital-payments/iburaq
+2) البنك العربي (فلسطين) — صفحة iBURAQ الرسمية:
+https://www.arabbank.ps/mainmenu/home/ways-to-bank/iBURAQ-Instant-Payment-System
+3) البنك الإسلامي العربي — صفحة iBURAQ الرسمية:
+https://aib.ps/en/content/individual-services/771.html
+4) بنك الصفا — صفحة iBURAQ الرسمية:
+https://www.safabank.ps/en/Article/417/IBURAQ-Instant-Payment-System
+5) البنك الوطني — صفحة iBURAQ الرسمية:
+https://www.tnb.ps/en/page/IBuraq
+
+مهم جداً:
+هذه الجهات لديها صفحات رسمية تعلن خدمة iBURAQ أو استخدامها. هذا لا يثبت أن كل بنك منها سيظهر حتماً في حساب Maalchat أو في تكامل RUKN؛ القائمة النهائية تعتمد على استجابة:
+GET https://apiproduction.maalchat.ps/rest/ips/get-ips-banks
+أو بيانات:
+GET https://apiproduction.maalchat.ps/rest/ips/get-send-money-data
+وبحسب الصلاحيات والبيئة ونوع الحساب. استخدم استجابة الخدمة المعتمدة فقط لعرض قائمة البنوك الفعلية داخل التطبيق.
+لا توجد في ملفات السورس المرفقة استجابة حية تحتوي أسماء البنوك أو bank_key لكل بنك، لذلك لا يمكن استخراج قائمة كاملة مؤكدة منها.

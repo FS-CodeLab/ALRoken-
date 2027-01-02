@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">محفظة الركن</string>
+    <string name="title_activity_main">محفظة الركن — المواطن</string>
+    <string name="package_name">ps.alrukn.wallet.citizen</string>
+    <string name="custom_url_scheme">alruknwallet</string>
+</resources>

@@ -14,12 +14,12 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
-          name: 'AL RUKN WALLET — محفظة الركن',
-          short_name: 'محفظة الركن',
+          name: 'NABD CASH – نبض كاش',
+          short_name: 'نبض كاش',
           description:
-            'المنظومة المالية الرقمية المتكاملة – تحويلات مالية، مدفوعات، مساعدات، وإدارة محافظ رقمية.',
-          theme_color: '#172C46',
-          background_color: '#172C46',
+            'نبض كاش... عالمك المالي والخدمات الرقمية بين يديك. محفظة رقمية، شحن خدمات، اشتراكات، ذكاء اصطناعي وUSDT.',
+          theme_color: '#1D4ED8',
+          background_color: '#F7FAFC',
           display: 'standalone',
           orientation: 'portrait-primary',
           lang: 'ar',

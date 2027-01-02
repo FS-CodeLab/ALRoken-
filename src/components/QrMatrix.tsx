@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import QRCode from 'qrcode';
 import { Copy, ShieldCheck } from 'lucide-react';
 import { KycStatus } from '../lib/ledgerEngine';
 
@@ -9,76 +10,28 @@ interface QrMatrixSvgProps {
 }
 
 /**
- * Deterministic crisp vector QR-like matrix for account/invoice identifiers.
- * Uses 21x21 modules with standard 7x7 finder patterns in 3 corners + FNV-1a seeded data matrix.
+ * Real ISO/IEC 18004 QR Code vector matrix powered by `qrcode`.
+ * Every generated QR scans cleanly via camera scanner (jsqr) or smartphone cameras.
  */
 export const QrMatrixSvg: React.FC<QrMatrixSvgProps> = ({ value, size = 148, className = '' }) => {
-  const gridSize = 21;
-
-  const isFinderCell = (r: number, c: number, originR: number, originC: number) => {
-    const dr = r - originR;
-    const dc = c - originC;
-    if (dr < 0 || dr >= 7 || dc < 0 || dc >= 7) return null;
-    const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
-    const inCenter = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
-    return onBorder || inCenter;
-  };
-
-  // Deterministic 32-bit FNV-1a hash seeded per cell
-  const baseHash = (() => {
-    let h = 2166136261;
-    for (let i = 0; i < value.length; i++) {
-      h ^= value.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  })();
-
-  const cells: Array<{ r: number; c: number }> = [];
-  for (let r = 0; r < gridSize; r++) {
-    for (let c = 0; c < gridSize; c++) {
-      const fTopLeft = isFinderCell(r, c, 0, 0);
-      const fTopRight = isFinderCell(r, c, 0, gridSize - 7);
-      const fBottomLeft = isFinderCell(r, c, gridSize - 7, 0);
-
-      if (fTopLeft !== null) {
-        if (fTopLeft) cells.push({ r, c });
-        continue;
-      }
-      if (fTopRight !== null) {
-        if (fTopRight) cells.push({ r, c });
-        continue;
-      }
-      if (fBottomLeft !== null) {
-        if (fBottomLeft) cells.push({ r, c });
-        continue;
-      }
-
-      // Quiet separator zones around finders
-      if (
-        (r === 7 && c <= 7) ||
-        (c === 7 && r <= 7) ||
-        (r === 7 && c >= gridSize - 8) ||
-        (c === gridSize - 8 && r <= 7) ||
-        (r === gridSize - 8 && c <= 7) ||
-        (c === 7 && r >= gridSize - 8)
-      ) {
-        continue;
-      }
-
-      // Timing strips
-      if (r === 6 || c === 6) {
-        if ((r + c) % 2 === 0) cells.push({ r, c });
-        continue;
-      }
-
-      let cellHash = baseHash ^ ((r + 1) * 73856093) ^ ((c + 1) * 19349663);
-      cellHash = Math.imul(cellHash ^ (cellHash >>> 13), 1274126177) >>> 0;
-      if (cellHash % 10 < 5) {
-        cells.push({ r, c });
+  const { modulesSize, rects } = useMemo(() => {
+    const safeVal = String(value || 'RUKN-WALLET').slice(0, 300);
+    const qr = QRCode.create(safeVal, { errorCorrectionLevel: 'M' });
+    const count = qr.modules.size;
+    const data = qr.modules.data;
+    const cells: Array<{ r: number; c: number }> = [];
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (data[r * count + c]) {
+          cells.push({ r, c });
+        }
       }
     }
-  }
+    return { modulesSize: count, rects: cells };
+  }, [value]);
+
+  const quietZone = 2;
+  const vbSize = modulesSize + quietZone * 2;
 
   return (
     <div
@@ -87,17 +40,17 @@ export const QrMatrixSvg: React.FC<QrMatrixSvgProps> = ({ value, size = 148, cla
       <svg
         width={size}
         height={size}
-        viewBox={`0 0 ${gridSize} ${gridSize}`}
+        viewBox={`0 0 ${vbSize} ${vbSize}`}
         role="img"
         aria-label={`QR ${value}`}
         shapeRendering="crispEdges"
       >
-        <rect width={gridSize} height={gridSize} fill="#FFFFFF" />
-        {cells.map((cell) => (
+        <rect width={vbSize} height={vbSize} fill="#FFFFFF" />
+        {rects.map((cell) => (
           <rect
             key={`${cell.r}-${cell.c}`}
-            x={cell.c}
-            y={cell.r}
+            x={cell.c + quietZone}
+            y={cell.r + quietZone}
             width={1}
             height={1}
             fill="#172C46"

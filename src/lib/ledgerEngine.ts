@@ -1,4 +1,61 @@
-export type Currency = 'ILS' | 'USD' | 'JOD';
+export type Currency = 'ILS' | 'USD' | 'JOD' | 'EGP';
+export const SUPPORTED_CURRENCIES: Currency[] = ['ILS', 'USD', 'JOD', 'EGP'];
+
+export const CURRENCY_METADATA: Record<
+  Currency,
+  {
+    code: Currency;
+    nameAr: string;
+    nameEn: string;
+    symbol: string;
+    decimals: number;
+    minorScale: number;
+    minorUnitAr: string;
+    minorUnitEn: string;
+  }
+> = {
+  ILS: {
+    code: 'ILS',
+    nameAr: 'شيكل إسرائيلي',
+    nameEn: 'Israeli New Shekel',
+    symbol: '₪',
+    decimals: 2,
+    minorScale: 100,
+    minorUnitAr: 'أغورة',
+    minorUnitEn: 'Agorot',
+  },
+  USD: {
+    code: 'USD',
+    nameAr: 'دولار أمريكي',
+    nameEn: 'US Dollar',
+    symbol: '$',
+    decimals: 2,
+    minorScale: 100,
+    minorUnitAr: 'سنت',
+    minorUnitEn: 'Cent',
+  },
+  JOD: {
+    code: 'JOD',
+    nameAr: 'دينار أردني',
+    nameEn: 'Jordanian Dinar',
+    symbol: 'د.أ',
+    decimals: 3,
+    minorScale: 1000,
+    minorUnitAr: 'فلس',
+    minorUnitEn: 'Fils',
+  },
+  EGP: {
+    code: 'EGP',
+    nameAr: 'جنيه مصري',
+    nameEn: 'Egyptian Pound',
+    symbol: 'ج.م',
+    decimals: 2,
+    minorScale: 100,
+    minorUnitAr: 'قرش',
+    minorUnitEn: 'Piastre',
+  },
+};
+
 export type KycStatus =
   | 'PENDING'
   | 'PHONE_VERIFIED'
@@ -88,6 +145,8 @@ export function getCurrencySymbol(currency: Currency): string {
       return '$';
     case 'JOD':
       return 'د.أ';
+    case 'EGP':
+      return 'ج.م';
   }
 }
 
@@ -221,6 +280,37 @@ export function calculateTransferFee(
     };
   }
 
+  if (currency === 'EGP') {
+    if (amountMinor < 100) {
+      return {
+        allowed: false,
+        reason: 'الحد الأدنى للتحويل بالجنيه المصري هو 1.00 ج.م',
+        amountMinor,
+        feeMinor: 0,
+        totalDebitMinor: 0,
+        recipientCreditMinor: 0,
+        feeRuleSnapshot: 'EGP_BELOW_1_BLOCKED',
+      };
+    }
+    // 1.00 EGP (<= 1,000 EGP), 3.00 EGP (<= 5,000 EGP), 5.00 EGP (<= 20,000 EGP), 10.00 EGP (> 20,000 EGP)
+    const feeMinor =
+      amountMinor <= 100000
+        ? 100
+        : amountMinor <= 500000
+          ? 300
+          : amountMinor <= 2000000
+            ? 500
+            : 1000;
+    return {
+      allowed: true,
+      amountMinor,
+      feeMinor,
+      totalDebitMinor: amountMinor + feeMinor,
+      recipientCreditMinor: amountMinor,
+      feeRuleSnapshot: `EXTRA|EGP_TIER:${(feeMinor / 100).toFixed(2)}`,
+    };
+  }
+
   // JOD (1000 fils = 1 JOD)
   if (amountMinor < 1000) {
     return {
@@ -260,7 +350,7 @@ export interface FxQuoteResult {
 
 /**
  * RUKN MULTI-CURRENCY FX ENGINE
- * Converts between ILS (100), USD (100), JOD (1000) deterministically with configurable spread bps.
+ * Converts between ILS (100), USD (100), JOD (1000), EGP (100) deterministically with configurable spread bps or explicit pair rate.
  */
 export function calculateFxQuote(params: {
   amountMinor: number;
@@ -268,6 +358,8 @@ export function calculateFxQuote(params: {
   toCurrency: Currency;
   usdToIls: number;
   jodToIls: number;
+  egpToIls?: number;
+  pairRateOverride?: number;
   spreadBps?: number;
 }): FxQuoteResult {
   const spreadBps = Math.max(0, Math.min(1000, Math.trunc(params.spreadBps ?? 50)));
@@ -301,7 +393,8 @@ export function calculateFxQuote(params: {
       rateSnapshot: 'INVALID_AMOUNT',
     };
   }
-  if (!(params.usdToIls > 0 && params.jodToIls > 0)) {
+  const egpToIls = params.egpToIls && params.egpToIls > 0 ? params.egpToIls : 0.072;
+  if (!(params.usdToIls > 0 && params.jodToIls > 0 && egpToIls > 0)) {
     return {
       allowed: false,
       reason: 'أسعار الصرف غير مضبوطة حالياً',
@@ -321,9 +414,13 @@ export function calculateFxQuote(params: {
     ILS: 1,
     USD: params.usdToIls,
     JOD: params.jodToIls,
+    EGP: egpToIls,
   };
 
-  const midRate = ilsPerUnit[params.fromCurrency] / ilsPerUnit[params.toCurrency];
+  const midRate =
+    params.pairRateOverride && params.pairRateOverride > 0
+      ? params.pairRateOverride
+      : ilsPerUnit[params.fromCurrency] / ilsPerUnit[params.toCurrency];
   const effectiveRate = midRate * ((10000 - spreadBps) / 10000);
 
   const sourceMajor = params.amountMinor / getMinorScale(params.fromCurrency);
@@ -700,10 +797,11 @@ export function verifyLedgerReconciliation(
   discrepancyByCurrency: Record<Currency, number>;
   entryCount: number;
 } {
-  const debits: Record<Currency, number> = { ILS: 0, USD: 0, JOD: 0 };
-  const credits: Record<Currency, number> = { ILS: 0, USD: 0, JOD: 0 };
+  const debits: Record<Currency, number> = { ILS: 0, USD: 0, JOD: 0, EGP: 0 };
+  const credits: Record<Currency, number> = { ILS: 0, USD: 0, JOD: 0, EGP: 0 };
   for (const e of entries) {
-    const cur: Currency = e.currency === 'USD' || e.currency === 'JOD' ? e.currency : 'ILS';
+    const cur: Currency =
+      e.currency === 'USD' || e.currency === 'JOD' || e.currency === 'EGP' ? e.currency : 'ILS';
     const amt = Number.isInteger(e.amountMinor) && e.amountMinor > 0 ? e.amountMinor : 0;
     if (e.direction === 'DEBIT') debits[cur] += amt;
     else credits[cur] += amt;
@@ -712,12 +810,14 @@ export function verifyLedgerReconciliation(
     ILS: debits.ILS - credits.ILS,
     USD: debits.USD - credits.USD,
     JOD: debits.JOD - credits.JOD,
+    EGP: debits.EGP - credits.EGP,
   };
   return {
     balanced:
       discrepancyByCurrency.ILS === 0 &&
       discrepancyByCurrency.USD === 0 &&
-      discrepancyByCurrency.JOD === 0,
+      discrepancyByCurrency.JOD === 0 &&
+      discrepancyByCurrency.EGP === 0,
     totalDebitsByCurrency: debits,
     totalCreditsByCurrency: credits,
     discrepancyByCurrency,

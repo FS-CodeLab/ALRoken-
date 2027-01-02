@@ -30,32 +30,7 @@ import {
   requestTweetSmsSender,
   sendTweetSmsMessage,
 } from './server/tweetSms.ts';
-import {
-  ACCEPTANCE_PAYMENT_PATHS,
-  JAWWALPAY_FIREBASE_REF,
-  JAWWALPAY_MPAY_ADMIN_ONLY_OPS,
-  JAWWALPAY_MPAY_ENDPOINTS,
-  JAWWALPAY_MPAY_OPERATION_MAP,
-  PALPAY_DEFAULT_BASE_URL,
-  PALPAY_V1_ENDPOINTS,
-  assertValidExternalHttpsUrl,
-  buildAcceptanceIframePaymentUrl,
-  createAcceptancePaymentSession,
-  dispatchExternalWalletTransfer,
-  executeJawwalMpayOperation,
-  inspectMpayCertStatus,
-  probeAcceptanceIframeGateway,
-  probeExternalWalletApi,
-  probeJawwalFirebaseEndpoint,
-  probeJawwalMpayEndpoints,
-  probePalPayLiveEndpoints,
-  validatePalPayMobileNumber,
-  verifyExternalRecipientViaApi,
-  type ExternalWalletAuthMode,
-  type ExternalWalletSecretConfig,
-  type JawwalMpayWorkflow,
-  type PalPayTransferWorkflow,
-} from './server/externalWalletBridge.ts';
+import { assertValidExternalHttpsUrl } from './server/urlSecurity.ts';
 import {
   checkSlidingRateLimit,
   clearAuthFailures,
@@ -87,23 +62,29 @@ import {
   verifyBackupSnapshotIntegrity,
 } from './server/backupEngine.ts';
 import { getServerMonitoringMetrics, recordApiTelemetry } from './server/monitoringEngine.ts';
-import {
-  canRetryPalPayTransfer,
-  configurePalPayEnvironment,
-  confirmPalPayTransfer,
-  createPalPayPreTransfer,
-  fetchPalPayHistoryOrStatement,
-  getPalPayAccountsList,
-  getPalPayEndpointCatalog,
-  getPalPayEnvConfig,
-  reconcilePalPayTransaction,
-  testPalPayConnection,
-  verifyPalPayBeneficiary,
-  type PalPayEnvironment,
-  type PalPayTxStatus,
-} from './server/palpayIntegration.ts';
+import type { AdminRole } from './src/lib/ledgerEngine.ts';
 import { createRuknPartnerApiEngine } from './server/ruknPartnerApi.ts';
-import { validateProviderConfig } from './src/lib/payments/payment.guard.ts';
+import {
+  CURRENT_APP_VERSION,
+  CURRENT_VERSION_CODE,
+  DEFAULT_APP_RELEASE_POLICY,
+  DEFAULT_GITHUB_REPO_URL,
+  normalizeHttpsReleaseUrl,
+  type AppReleasePolicy,
+} from './src/lib/appVersion.ts';
+import { maskSecretTail } from './src/lib/providers/smsProviderAdapter.ts';
+import { createEnterpriseRouter } from './server/enterpriseRouter.ts';
+import { createExternalHubRouter } from './server/externalHubRouter.ts';
+import { createUsdtRouter } from './server/usdtRouter.ts';
+import { createCorporateTreasuryRouter } from './server/corporateTreasuryRouter.ts';
+import { createUsdtDisbursementRouter } from './server/usdtDisbursementRouter.ts';
+import { createTronCompleteRouter } from './server/tronCompleteRouter.ts';
+import { createInstantWithdrawalRouter } from './server/tron/instantWithdrawalRouter.ts';
+import { createTronTreasuryMasterRouter } from './server/tronTreasuryMasterRouter.ts';
+import { createFinancialApprovalRouter } from './server/financialApprovalRouter.ts';
+import { createAdvancedTreasurySecurityRouter } from './server/advancedTreasurySecurityRouter.ts';
+import { createNabdCashRouter } from './server/nabdCashRouter.ts';
+import { defaultUsdtCustodialEngine } from './server/usdtCustodialEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -171,191 +152,102 @@ const smsGatewayState: SmsGatewayRuntimeState = {
   source: process.env.TWEETSMS_API_KEY ? 'ENV' : 'UNCONFIGURED',
 };
 
-const otpChallenges = new Map<string, OtpChallengeRecord>();
-const rateLimiterBuckets = new Map<string, { count: number; resetAt: number }>();
-const integrationVault = new Map<string, IntegrationSecretBundle>();
-const externalWalletVault = new Map<string, ExternalWalletSecretConfig>();
+const APP_RELEASE_POLICY_PATH = path.join('/tmp', 'rukn_app_release_v1.json');
 
-const PALPAY_RAIL_ID = 'rail_palpay';
-const JAWWALPAY_RAIL_ID = 'rail_jawwalpay';
-const SUPPORTED_EXTERNAL_RAIL_IDS = new Set([PALPAY_RAIL_ID, JAWWALPAY_RAIL_ID]);
-
-const jawwalFirebaseRuntimeRef: {
-  projectId: string;
-  appId: string;
-  databaseUrl: string;
-  storageBucket: string;
-  apiKey: string;
-  updatedAt: string;
-} = {
-  projectId: (process.env.JAWWALPAY_FIREBASE_PROJECT_ID || JAWWALPAY_FIREBASE_REF.projectId).trim(),
-  appId: (process.env.JAWWALPAY_FIREBASE_APP_ID || JAWWALPAY_FIREBASE_REF.appId).trim(),
-  databaseUrl: (process.env.JAWWALPAY_FIREBASE_DATABASE_URL || JAWWALPAY_FIREBASE_REF.databaseUrl).trim(),
-  storageBucket: (process.env.JAWWALPAY_FIREBASE_STORAGE_BUCKET || JAWWALPAY_FIREBASE_REF.storageBucket).trim(),
-  apiKey: (process.env.JAWWALPAY_FIREBASE_API_KEY || '').trim(),
-  updatedAt: new Date().toISOString(),
-};
-
-const acceptanceIframeRuntimeRef: {
-  baseUrl: string;
-  iframeId: string;
-  integrationId: string;
-  updatedAt: string;
-} = {
-  baseUrl: (process.env.JAWWALPAY_ACCEPTANCE_BASE_URL || process.env.JAWWALPAY_API_URL || '').trim(),
-  iframeId: (process.env.JAWWALPAY_IFRAME_ID || '').trim(),
-  integrationId: (process.env.JAWWALPAY_INTEGRATION_ID || '').trim(),
-  updatedAt: new Date().toISOString(),
-};
-
-const EXTERNAL_RAILS_META_PATH = path.join('/tmp', 'rukn_external_rails_meta_v1.json');
-
-interface PersistedRailNonSecretMeta {
-  apiEndpoint?: string;
-  verifyEndpoint?: string;
-  authMode?: ExternalWalletAuthMode;
-  headerName?: string;
-  merchantId?: string;
-  palpaySource?: string;
-  palpayHisabiVer?: string;
-  palpayDeviceUdid?: string;
-  palpayTransferMode?: PalPayTransferWorkflow;
-  mpayWorkflow?: JawwalMpayWorkflow;
-  acceptanceIframeId?: string;
-  acceptanceIntegrationId?: string;
-  firebaseProjectId?: string;
-  firebaseAppId?: string;
-  firebaseDatabaseUrl?: string;
-  firebaseStorageBucket?: string;
-  updatedAt?: string;
+function readAppReleasePolicy(): AppReleasePolicy {
+  try {
+    if (fs.existsSync(APP_RELEASE_POLICY_PATH)) {
+      const raw = fs.readFileSync(APP_RELEASE_POLICY_PATH, 'utf8').trim();
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AppReleasePolicy>;
+        if (parsed && parsed.latestAppVersion) {
+          return {
+            latestAppVersion: String(parsed.latestAppVersion || CURRENT_APP_VERSION),
+            minAppVersion: String(parsed.minAppVersion || CURRENT_APP_VERSION),
+            latestVersionCode: Number.isFinite(Number(parsed.latestVersionCode))
+              ? Number(parsed.latestVersionCode)
+              : CURRENT_VERSION_CODE,
+            minVersionCode: Number.isFinite(Number(parsed.minVersionCode))
+              ? Number(parsed.minVersionCode)
+              : CURRENT_VERSION_CODE,
+            forceUpdateEnabled: parsed.forceUpdateEnabled !== false,
+            githubRepoUrl: String(parsed.githubRepoUrl || DEFAULT_GITHUB_REPO_URL),
+            githubReleaseTag: String(parsed.githubReleaseTag || `v${CURRENT_APP_VERSION}`),
+            apkDownloadUrl: String(parsed.apkDownloadUrl || DEFAULT_APP_RELEASE_POLICY.apkDownloadUrl),
+            apkSha256: parsed.apkSha256 ? String(parsed.apkSha256) : undefined,
+            releaseNotesAr: parsed.releaseNotesAr
+              ? String(parsed.releaseNotesAr)
+              : DEFAULT_APP_RELEASE_POLICY.releaseNotesAr,
+            releaseNotesEn: parsed.releaseNotesEn
+              ? String(parsed.releaseNotesEn)
+              : DEFAULT_APP_RELEASE_POLICY.releaseNotesEn,
+            updatedAtIso: parsed.updatedAtIso,
+          };
+        }
+      }
+    }
+  } catch {
+    // Fallback to build-time default release policy
+  }
+  return { ...DEFAULT_APP_RELEASE_POLICY, updatedAtIso: new Date().toISOString() };
 }
 
-function readAllRailNonSecretMeta(): Record<string, PersistedRailNonSecretMeta> {
+function saveAppReleasePolicy(nextPolicy: AppReleasePolicy): AppReleasePolicy {
+  const sealed: AppReleasePolicy = {
+    ...nextPolicy,
+    updatedAtIso: new Date().toISOString(),
+  };
   try {
-    if (!fs.existsSync(EXTERNAL_RAILS_META_PATH)) return {};
-    const raw = fs.readFileSync(EXTERNAL_RAILS_META_PATH, 'utf8').trim();
+    fs.writeFileSync(APP_RELEASE_POLICY_PATH, JSON.stringify(sealed, null, 2), { mode: 0o600 });
+  } catch {
+    // Keep returning sealed object cleanly even if /tmp is read-only
+  }
+  return sealed;
+}
+
+const MESSAGING_PROVIDERS_META_PATH = path.join('/tmp', 'rukn_messaging_providers_meta_v1.json');
+
+interface MessagingProviderRuntimeMeta {
+  providerId: string;
+  providerName?: string;
+  baseUrl?: string;
+  apiEndpoint?: string;
+  httpMethod?: string;
+  authType?: string;
+  contentType?: string;
+  senderName?: string;
+  accountName?: string;
+  maskedKeyTail?: string;
+  updatedAt: string;
+}
+
+function readMessagingProvidersMeta(): Record<string, MessagingProviderRuntimeMeta> {
+  try {
+    if (!fs.existsSync(MESSAGING_PROVIDERS_META_PATH)) return {};
+    const raw = fs.readFileSync(MESSAGING_PROVIDERS_META_PATH, 'utf8').trim();
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, PersistedRailNonSecretMeta>)
+      ? (parsed as Record<string, MessagingProviderRuntimeMeta>)
       : {};
   } catch {
     return {};
   }
 }
 
-function saveRailNonSecretMeta(cfg: ExternalWalletSecretConfig): void {
+function saveMessagingProviderMeta(entry: MessagingProviderRuntimeMeta): void {
   try {
-    const all = readAllRailNonSecretMeta();
-    all[cfg.railId] = {
-      apiEndpoint: cfg.apiEndpoint,
-      verifyEndpoint: cfg.verifyEndpoint,
-      authMode: cfg.authMode,
-      headerName: cfg.headerName,
-      merchantId: cfg.merchantId,
-      palpaySource: cfg.palpaySource,
-      palpayHisabiVer: cfg.palpayHisabiVer,
-      palpayDeviceUdid: cfg.palpayDeviceUdid,
-      palpayTransferMode: cfg.palpayTransferMode,
-      mpayWorkflow: cfg.mpayWorkflow,
-      acceptanceIframeId: cfg.acceptanceIframeId,
-      acceptanceIntegrationId: cfg.acceptanceIntegrationId,
-      firebaseProjectId: cfg.firebaseProjectId,
-      firebaseAppId: cfg.firebaseAppId,
-      firebaseDatabaseUrl: cfg.firebaseDatabaseUrl,
-      firebaseStorageBucket: cfg.firebaseStorageBucket,
-      updatedAt: cfg.updatedAt,
-    };
-    fs.writeFileSync(EXTERNAL_RAILS_META_PATH, JSON.stringify(all, null, 2), { mode: 0o600 });
+    const all = readMessagingProvidersMeta();
+    all[entry.providerId] = entry;
+    fs.writeFileSync(MESSAGING_PROVIDERS_META_PATH, JSON.stringify(all, null, 2), { mode: 0o600 });
   } catch {
-    // Keep runtime vault active even if /tmp is read-only
+    // Keep memory/vault intact if /tmp is read-only
   }
 }
 
-function hydrateExternalRailFromEnvOrRequest(railId: string): ExternalWalletSecretConfig | null {
-  if (!SUPPORTED_EXTERNAL_RAIL_IDS.has(railId)) return null;
-  const existing = externalWalletVault.get(railId);
-  if (existing) return existing;
-
-  const persistedMeta = readAllRailNonSecretMeta()[railId];
-  const vaultedSecrets =
-    getVaultSecretValues(railId) ||
-    (railId === PALPAY_RAIL_ID ? getVaultSecretValues('palpay_production') : null);
-
-  if (railId === PALPAY_RAIL_ID) {
-    const envApiKey = (process.env.PALPAY_API_KEY || process.env.EXTERNAL_WALLET_API_KEY || '').trim();
-    const envUserToken = (process.env.PALPAY_USER_TOKEN || '').trim();
-    const envHmac = (process.env.PALPAY_HMAC_SECRET || process.env.EXTERNAL_WALLET_HMAC_SECRET || '').trim();
-    const envApiUrl = (process.env.PALPAY_BASE_URL || process.env.PALPAY_API_URL || PALPAY_DEFAULT_BASE_URL).trim();
-
-    const resolvedKey = (vaultedSecrets?.apiKey || vaultedSecrets?.userToken || envApiKey || envUserToken).trim();
-    const resolvedUserToken = (vaultedSecrets?.userToken || envUserToken || resolvedKey).trim();
-    if (!resolvedKey) return null;
-
-    const hydrated: ExternalWalletSecretConfig = {
-      railId: PALPAY_RAIL_ID,
-      apiEndpoint: persistedMeta?.apiEndpoint || envApiUrl,
-      verifyEndpoint: persistedMeta?.verifyEndpoint || undefined,
-      authMode: persistedMeta?.authMode || 'PALPAY_V1',
-      headerName: persistedMeta?.headerName || undefined,
-      apiKey: resolvedKey,
-      palpayUserToken: resolvedUserToken || resolvedKey,
-      palpaySource: persistedMeta?.palpaySource || (process.env.PALPAY_SOURCE || 'ANDROID').trim(),
-      palpayHisabiVer: persistedMeta?.palpayHisabiVer || (process.env.PALPAY_HISABI_VER || '').trim() || undefined,
-      palpayDeviceUdid: persistedMeta?.palpayDeviceUdid || (process.env.PALPAY_DEVICE_UDID || '').trim() || undefined,
-      palpayTransferMode: persistedMeta?.palpayTransferMode || 'PAY_TO_FRIEND',
-      hmacSecret: (vaultedSecrets?.hmacSecret || envHmac).trim() || undefined,
-      updatedAt: persistedMeta?.updatedAt || new Date().toISOString(),
-    };
-    externalWalletVault.set(PALPAY_RAIL_ID, hydrated);
-    return hydrated;
-  }
-
-  // Jawwal Pay (MPAY): strictly require explicit verified JAWWALPAY_API_URL and JAWWALPAY_API_KEY (never guess hostnames)
-  const jwpApiUrl = (persistedMeta?.apiEndpoint || process.env.JAWWALPAY_API_URL || '').trim();
-  const jwpVerifyUrl = (persistedMeta?.verifyEndpoint || process.env.JAWWALPAY_VERIFY_URL || '').trim();
-  const jwpApiKey = (vaultedSecrets?.apiKey || process.env.JAWWALPAY_API_KEY || '').trim();
-  const jwpMerchantId = (persistedMeta?.merchantId || process.env.JAWWALPAY_MERCHANT_ID || '').trim();
-  const jwpHmac = (vaultedSecrets?.hmacSecret || process.env.JAWWALPAY_HMAC_SECRET || '').trim();
-  const jwpRootsToken = (vaultedSecrets?.rootsToken || process.env.JAWWALPAY_MPAY_ROOTS_TOKEN || '').trim();
-  const jwpMpayWorkflow: JawwalMpayWorkflow =
-    persistedMeta?.mpayWorkflow ||
-    (process.env.JAWWALPAY_MPAY_WORKFLOW === 'CREATE_CONFIRM'
-      ? 'CREATE_CONFIRM'
-      : process.env.JAWWALPAY_MPAY_WORKFLOW === 'ACCEPTANCE_IFRAME'
-      ? 'ACCEPTANCE_IFRAME'
-      : 'INITIATE_CONFIRM');
-  const jwpAuthEnv = (persistedMeta?.authMode || process.env.JAWWALPAY_AUTH_MODE || 'JAWWALPAY_MPAY').trim();
-  const jwpAuthMode: ExternalWalletAuthMode =
-    jwpAuthEnv === 'BEARER' || jwpAuthEnv === 'API_KEY_HEADER' || jwpAuthEnv === 'HMAC_SHA256'
-      ? jwpAuthEnv
-      : 'JAWWALPAY_MPAY';
-  if (!jwpApiUrl || !jwpApiKey) return null;
-
-  const hydrated: ExternalWalletSecretConfig = {
-    railId: JAWWALPAY_RAIL_ID,
-    apiEndpoint: jwpApiUrl,
-    verifyEndpoint: jwpVerifyUrl || undefined,
-    authMode: jwpAuthMode,
-    headerName: persistedMeta?.headerName || (process.env.JAWWALPAY_HEADER_NAME || '').trim() || undefined,
-    merchantId: jwpMerchantId || undefined,
-    apiKey: jwpApiKey,
-    hmacSecret: jwpHmac || undefined,
-    mpayRootsToken: jwpRootsToken || undefined,
-    mpayWorkflow: jwpMpayWorkflow,
-    acceptanceIframeId: persistedMeta?.acceptanceIframeId || acceptanceIframeRuntimeRef.iframeId || undefined,
-    acceptanceIntegrationId:
-      persistedMeta?.acceptanceIntegrationId || acceptanceIframeRuntimeRef.integrationId || undefined,
-    firebaseProjectId: persistedMeta?.firebaseProjectId || jawwalFirebaseRuntimeRef.projectId,
-    firebaseAppId: persistedMeta?.firebaseAppId || jawwalFirebaseRuntimeRef.appId,
-    firebaseDatabaseUrl: persistedMeta?.firebaseDatabaseUrl || jawwalFirebaseRuntimeRef.databaseUrl,
-    firebaseStorageBucket: persistedMeta?.firebaseStorageBucket || jawwalFirebaseRuntimeRef.storageBucket,
-    firebaseApiKey: (vaultedSecrets?.firebaseApiKey || jawwalFirebaseRuntimeRef.apiKey || '').trim() || undefined,
-    updatedAt: persistedMeta?.updatedAt || new Date().toISOString(),
-  };
-  externalWalletVault.set(JAWWALPAY_RAIL_ID, hydrated);
-  return hydrated;
-}
+const otpChallenges = new Map<string, OtpChallengeRecord>();
+const rateLimiterBuckets = new Map<string, { count: number; resetAt: number }>();
+const integrationVault = new Map<string, IntegrationSecretBundle>();
 
 let googleCertsCache: { certs: Record<string, string>; expiresAtMs: number } | null = null;
 
@@ -468,23 +360,31 @@ async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextF
   }
 }
 
-async function isCallerAdmin(user: AuthenticatedUser): Promise<boolean> {
+async function resolveCallerAdminRole(user: { uid: string; email: string; idToken: string }): Promise<AdminRole | null> {
   if (user.email.toLowerCase() === ROOT_ADMIN_EMAIL.toLowerCase()) {
-    return true;
+    return 'SUPER_ADMIN';
   }
   try {
     const docUrl = `https://firestore.googleapis.com/v1/projects/${firebaseAppletConfig.projectId}/databases/${firebaseAppletConfig.firestoreDatabaseId}/documents/admins/${encodeURIComponent(user.uid)}`;
     const res = await fetch(docUrl, {
       headers: { Authorization: `Bearer ${user.idToken}` },
     });
-    if (!res.ok) return false;
+    if (!res.ok) return null;
     const docData = (await res.json()) as {
-      fields?: { active?: { booleanValue?: boolean } };
+      fields?: {
+        active?: { booleanValue?: boolean };
+        role?: { stringValue?: string };
+      };
     };
-    return docData.fields?.active?.booleanValue === true;
+    if (docData.fields?.active?.booleanValue !== true) return null;
+    return (docData.fields?.role?.stringValue as AdminRole) || 'STAFF';
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function isCallerAdmin(user: AuthenticatedUser): Promise<boolean> {
+  return (await resolveCallerAdminRole(user)) !== null;
 }
 
 async function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
@@ -930,32 +830,6 @@ async function startServer() {
       },
     });
   }
-  const bootPalpay = hydrateExternalRailFromEnvOrRequest(PALPAY_RAIL_ID);
-  if (bootPalpay?.apiKey) {
-    setVaultSecret({
-      entryId: PALPAY_RAIL_ID,
-      category: 'WALLET_RAIL',
-      label: 'PalPay Mahfazati v1.0',
-      secrets: {
-        apiKey: bootPalpay.apiKey,
-        ...(bootPalpay.palpayUserToken ? { userToken: bootPalpay.palpayUserToken } : {}),
-        ...(bootPalpay.hmacSecret ? { hmacSecret: bootPalpay.hmacSecret } : {}),
-      },
-    });
-  }
-  const bootJawwal = hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
-  if (bootJawwal?.apiKey) {
-    setVaultSecret({
-      entryId: JAWWALPAY_RAIL_ID,
-      category: 'WALLET_RAIL',
-      label: 'Jawwal Pay MPAY Gateway',
-      secrets: {
-        apiKey: bootJawwal.apiKey,
-        ...(bootJawwal.hmacSecret ? { hmacSecret: bootJawwal.hmacSecret } : {}),
-        ...(bootJawwal.mpayRootsToken ? { rootsToken: bootJawwal.mpayRootsToken } : {}),
-      },
-    });
-  }
 
   // Enterprise Security Headers (XSS / Clickjacking / MIME Sniffing Protection)
   app.use((_req, res, next) => {
@@ -972,8 +846,9 @@ async function startServer() {
     const startedAt = Date.now();
     const clientIp = maskIpAddress(req.ip || req.socket?.remoteAddress);
     const isServerPartnerV1 = req.path === '/v1' || req.path.startsWith('/v1/');
+    const isIpsWebhook = req.path.startsWith('/ips/webhooks/');
 
-    if (!isServerPartnerV1 && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+    if (!isServerPartnerV1 && !isIpsWebhook && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
       if (
         !isSameOriginOrAllowedApiRequest(
           req.headers.origin,
@@ -1031,27 +906,109 @@ async function startServer() {
   // 1. System Health & Live SMS Gateway Status
   // ---------------------------------------------------------------------------
   app.get('/api/health', (_req, res) => {
+    const releasePolicy = readAppReleasePolicy();
     res.json({
       status: 'OK',
       service: 'RUKN WALLET 2026 Core API',
       environment: RUKN_ENV,
       ledgerEngine: 'DOUBLE_ENTRY_V1',
-      latestAppVersion: '2026.1.0',
-      minAppVersion: '2026.1.0',
+      latestAppVersion: releasePolicy.latestAppVersion,
+      minAppVersion: releasePolicy.minAppVersion,
+      latestVersionCode: releasePolicy.latestVersionCode,
+      minVersionCode: releasePolicy.minVersionCode,
+      forceUpdateEnabled: releasePolicy.forceUpdateEnabled,
       supportWhatsapp: '0594344675',
       smsGatewayConfigured: Boolean(smsGatewayState.apiKey),
       smsGatewayMode: smsGatewayState.apiKey ? 'LIVE_TWEETSMS' : 'UNCONFIGURED',
-      palpayConfigured: Boolean(
-        externalWalletVault.get(PALPAY_RAIL_ID)?.apiKey ||
-          (process.env.PALPAY_API_KEY || process.env.PALPAY_USER_TOKEN || process.env.EXTERNAL_WALLET_API_KEY || '').trim()
-      ),
-      jawwalpayConfigured: Boolean(
-        (externalWalletVault.get(JAWWALPAY_RAIL_ID)?.apiKey &&
-          externalWalletVault.get(JAWWALPAY_RAIL_ID)?.apiEndpoint) ||
-          ((process.env.JAWWALPAY_API_URL || '').trim() && (process.env.JAWWALPAY_API_KEY || '').trim())
-      ),
       serverTime: new Date().toISOString(),
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 1B. Citizen App Version & Mandatory Release Policy (/api/app/version)
+  // ---------------------------------------------------------------------------
+  app.get('/api/app/version', (_req, res) => {
+    const policy = readAppReleasePolicy();
+    return res.json({
+      ok: true,
+      currentServerVersion: CURRENT_APP_VERSION,
+      ...policy,
+    });
+  });
+
+  app.post('/api/admin/app/version', requireAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const body = req.body ?? {};
+      const current = readAppReleasePolicy();
+      const latestAppVersion = String(body.latestAppVersion || current.latestAppVersion).trim();
+      const minAppVersion = String(body.minAppVersion || current.minAppVersion).trim();
+      const latestVersionCode = Math.trunc(Number(body.latestVersionCode ?? current.latestVersionCode));
+      const minVersionCode = Math.trunc(Number(body.minVersionCode ?? current.minVersionCode));
+
+      if (!/^[0-9]+(\.[0-9]+){1,3}$/.test(latestAppVersion) || !/^[0-9]+(\.[0-9]+){1,3}$/.test(minAppVersion)) {
+        return res.status(400).json({
+          ok: false,
+          error: 'صيغة رقم الإصدار يجب أن تكون رقمية مثل 2026.2.0',
+        });
+      }
+      if (!Number.isFinite(latestVersionCode) || latestVersionCode < 1 || !Number.isFinite(minVersionCode) || minVersionCode < 1) {
+        return res.status(400).json({
+          ok: false,
+          error: 'رقم البناء (versionCode) يجب أن يكون عدداً صحيحاً موجباً',
+        });
+      }
+      if (minVersionCode > latestVersionCode) {
+        return res.status(400).json({
+          ok: false,
+          error: 'الحد الأدنى لرقم البناء لا يمكن أن يتجاوز أحدث رقم بناء منشور',
+        });
+      }
+
+      const rawApkUrl = typeof body.apkDownloadUrl === 'string' ? body.apkDownloadUrl.trim() : current.apkDownloadUrl;
+      const rawRepoUrl = typeof body.githubRepoUrl === 'string' ? body.githubRepoUrl.trim() : current.githubRepoUrl;
+      const apkDownloadUrl = rawApkUrl ? normalizeHttpsReleaseUrl(rawApkUrl) : '';
+      const githubRepoUrl = rawRepoUrl ? normalizeHttpsReleaseUrl(rawRepoUrl) : DEFAULT_GITHUB_REPO_URL;
+
+      if (rawApkUrl && !apkDownloadUrl) {
+        return res.status(400).json({ ok: false, error: 'رابط تحميل APK يجب أن يبدأ بـ https://' });
+      }
+      if (rawRepoUrl && !githubRepoUrl) {
+        return res.status(400).json({ ok: false, error: 'رابط مستودع GitHub يجب أن يبدأ بـ https://' });
+      }
+
+      const updated = saveAppReleasePolicy({
+        latestAppVersion,
+        minAppVersion,
+        latestVersionCode,
+        minVersionCode,
+        forceUpdateEnabled: body.forceUpdateEnabled !== undefined ? Boolean(body.forceUpdateEnabled) : current.forceUpdateEnabled,
+        githubRepoUrl: githubRepoUrl || DEFAULT_GITHUB_REPO_URL,
+        githubReleaseTag:
+          typeof body.githubReleaseTag === 'string' && body.githubReleaseTag.trim()
+            ? body.githubReleaseTag.trim().slice(0, 40)
+            : `v${latestAppVersion}`,
+        apkDownloadUrl: apkDownloadUrl || current.apkDownloadUrl,
+        apkSha256:
+          typeof body.apkSha256 === 'string' && body.apkSha256.trim()
+            ? body.apkSha256.trim().slice(0, 128)
+            : undefined,
+        releaseNotesAr:
+          typeof body.releaseNotesAr === 'string'
+            ? sanitizePlainText(body.releaseNotesAr, 600)
+            : current.releaseNotesAr,
+        releaseNotesEn:
+          typeof body.releaseNotesEn === 'string'
+            ? sanitizePlainText(body.releaseNotesEn, 600)
+            : current.releaseNotesEn,
+      });
+
+      return res.json({ ok: true, ...updated });
+    } catch (err) {
+      return res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'تعذر حفظ سياسة إصدار التطبيق',
+      });
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -1696,7 +1653,7 @@ async function startServer() {
   app.post('/api/transfers/quote', (req, res) => {
     try {
       const { amount, currency, over3000IlsFlatFeeMinor } = req.body ?? {};
-      if (!['ILS', 'USD', 'JOD'].includes(currency)) {
+      if (!['ILS', 'USD', 'JOD', 'EGP'].includes(currency)) {
         return res.status(400).json({ error: 'عملة غير مدعومة' });
       }
       const amountMinor = toMinorUnits(amount, currency);
@@ -1789,923 +1746,7 @@ async function startServer() {
     }
   });
 
-  // ---------------------------------------------------------------------------
-  // 5B. EXTERNAL WALLETS API BRIDGE (PalPay Mahfazati v1.0 & Jawwal Pay Official API)
-  // ---------------------------------------------------------------------------
-  app.get('/api/external-wallets/vault-status', requireAuth, (_req, res) => {
-    const palpay = externalWalletVault.get(PALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(PALPAY_RAIL_ID);
-    const jawwalpay =
-      externalWalletVault.get(JAWWALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
-    const hasPalPayEnvKey = Boolean(
-      (process.env.PALPAY_API_KEY || process.env.PALPAY_USER_TOKEN || process.env.EXTERNAL_WALLET_API_KEY || '').trim()
-    );
-    const hasJawwalEnvConfig = Boolean(
-      (process.env.JAWWALPAY_API_URL || '').trim() && (process.env.JAWWALPAY_API_KEY || '').trim()
-    );
-    const rails: Record<string, unknown> = {};
-    if (palpay) {
-      rails[PALPAY_RAIL_ID] = {
-        hasCredentials: Boolean(palpay.apiKey),
-        authMode: palpay.authMode,
-        transferMode: palpay.palpayTransferMode || 'PAY_TO_FRIEND',
-        updatedAt: palpay.updatedAt,
-      };
-    }
-    if (jawwalpay) {
-      rails[JAWWALPAY_RAIL_ID] = {
-        hasCredentials: Boolean(jawwalpay.apiKey),
-        hasMerchantId: Boolean(jawwalpay.merchantId),
-        hasRootsToken: Boolean(jawwalpay.mpayRootsToken),
-        mpayWorkflow: jawwalpay.mpayWorkflow || 'INITIATE_CONFIRM',
-        authMode: jawwalpay.authMode,
-        updatedAt: jawwalpay.updatedAt,
-      };
-    }
-    return res.json({
-      supportedProviders: ['PALPAY', 'JAWWALPAY'],
-      defaultBaseUrl: PALPAY_DEFAULT_BASE_URL,
-      endpoints: PALPAY_V1_ENDPOINTS,
-      mpayEndpoints: JAWWALPAY_MPAY_ENDPOINTS,
-      mpayCertStatus: inspectMpayCertStatus(),
-      jawwalFirebaseRef: {
-        projectId: jawwalFirebaseRuntimeRef.projectId,
-        appId: jawwalFirebaseRuntimeRef.appId,
-        databaseUrl: jawwalFirebaseRuntimeRef.databaseUrl,
-        storageBucket: jawwalFirebaseRuntimeRef.storageBucket,
-        hasFirebaseApiKey: Boolean(jawwalFirebaseRuntimeRef.apiKey),
-        updatedAt: jawwalFirebaseRuntimeRef.updatedAt,
-      },
-      acceptancePaths: ACCEPTANCE_PAYMENT_PATHS,
-      acceptanceConfig: {
-        baseUrl: jawwalpay?.apiEndpoint || acceptanceIframeRuntimeRef.baseUrl,
-        iframeId: jawwalpay?.acceptanceIframeId || acceptanceIframeRuntimeRef.iframeId,
-        integrationId: jawwalpay?.acceptanceIntegrationId || acceptanceIframeRuntimeRef.integrationId,
-        iframePathTemplate: ACCEPTANCE_PAYMENT_PATHS.iframePathTemplate,
-        configured: Boolean(
-          (jawwalpay?.apiEndpoint || acceptanceIframeRuntimeRef.baseUrl) &&
-            (jawwalpay?.acceptanceIframeId || acceptanceIframeRuntimeRef.iframeId) &&
-            (jawwalpay?.acceptanceIntegrationId || acceptanceIframeRuntimeRef.integrationId) &&
-            jawwalpay?.apiKey
-        ),
-      },
-      palpayConfigured: Boolean(palpay?.apiKey),
-      jawwalpayConfigured: Boolean(jawwalpay?.apiKey && jawwalpay?.apiEndpoint),
-      hasDefaultEnvKey: hasPalPayEnvKey,
-      hasJawwalEnvConfig,
-      rails,
-    });
-  });
-
-  app.post('/api/palpay/probe-endpoints', requireAdmin, async (req, res) => {
-    try {
-      const { baseUrl } = req.body ?? {};
-      const vaulted = externalWalletVault.get(PALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(PALPAY_RAIL_ID);
-      const targetBase =
-        typeof baseUrl === 'string' && baseUrl.trim()
-          ? baseUrl.trim()
-          : vaulted?.apiEndpoint || PALPAY_DEFAULT_BASE_URL;
-      const results = await probePalPayLiveEndpoints({
-        baseUrl: targetBase,
-        config: vaulted,
-      });
-      return res.json({
-        ok: true,
-        baseUrl: targetBase,
-        results,
-        checkedAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      return res.status(400).json({
-        error: err instanceof Error ? err.message : 'تعذر فحص مسارات خادم بال بي (mahfazatim2.palpay.ps)',
-      });
-    }
-  });
-
-  app.post('/api/jawwalpay/mpay-probe', requireAdmin, async (req, res) => {
-    try {
-      const { baseUrl } = req.body ?? {};
-      const vaulted =
-        externalWalletVault.get(JAWWALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
-      const targetBase =
-        typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl.trim() : vaulted?.apiEndpoint || '';
-      if (!targetBase) {
-        return res.status(400).json({
-          error: 'يرجى إدخال رابط HTTPS المعتمد لبوابة جوال بي MPAY أولاً (لا يُسمح بتخمين عنوان الخادم)',
-        });
-      }
-      const results = await probeJawwalMpayEndpoints({
-        baseUrl: targetBase,
-        config: vaulted,
-      });
-      return res.json({
-        ok: true,
-        gateway: 'MPAY',
-        baseUrl: targetBase,
-        certStatus: inspectMpayCertStatus(),
-        results,
-        checkedAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      return res.status(400).json({
-        error: err instanceof Error ? err.message : 'تعذر فحص مسارات بوابة جوال بي MPAY',
-      });
-    }
-  });
-
-  app.post('/api/jawwalpay/firebase-probe', requireAdmin, async (req, res) => {
-    try {
-      const { projectId, appId, databaseUrl, storageBucket, firebaseApiKey } = req.body ?? {};
-      const nextDbUrl =
-        typeof databaseUrl === 'string' && databaseUrl.trim()
-          ? databaseUrl.trim()
-          : jawwalFirebaseRuntimeRef.databaseUrl;
-      const cleanProjectId =
-        typeof projectId === 'string' && projectId.trim()
-          ? projectId.trim().slice(0, 120)
-          : jawwalFirebaseRuntimeRef.projectId;
-      const cleanAppId =
-        typeof appId === 'string' && appId.trim()
-          ? appId.trim().slice(0, 160)
-          : jawwalFirebaseRuntimeRef.appId;
-      const cleanBucket =
-        typeof storageBucket === 'string' && storageBucket.trim()
-          ? storageBucket.trim().slice(0, 160)
-          : jawwalFirebaseRuntimeRef.storageBucket;
-      const nextApiKey =
-        typeof firebaseApiKey === 'string' && firebaseApiKey.trim()
-          ? firebaseApiKey.trim().slice(0, 256)
-          : jawwalFirebaseRuntimeRef.apiKey;
-
-      const probe = await probeJawwalFirebaseEndpoint({
-        databaseUrl: nextDbUrl,
-        firebaseApiKey: nextApiKey,
-      });
-
-      jawwalFirebaseRuntimeRef.projectId = cleanProjectId;
-      jawwalFirebaseRuntimeRef.appId = cleanAppId;
-      jawwalFirebaseRuntimeRef.databaseUrl = nextDbUrl;
-      jawwalFirebaseRuntimeRef.storageBucket = cleanBucket;
-      jawwalFirebaseRuntimeRef.apiKey = nextApiKey;
-      jawwalFirebaseRuntimeRef.updatedAt = new Date().toISOString();
-
-      const existingVault = externalWalletVault.get(JAWWALPAY_RAIL_ID);
-      if (existingVault) {
-        externalWalletVault.set(JAWWALPAY_RAIL_ID, {
-          ...existingVault,
-          firebaseProjectId: cleanProjectId,
-          firebaseAppId: cleanAppId,
-          firebaseDatabaseUrl: nextDbUrl,
-          firebaseStorageBucket: cleanBucket,
-          firebaseApiKey: nextApiKey || undefined,
-          updatedAt: jawwalFirebaseRuntimeRef.updatedAt,
-        });
-      }
-
-      return res.json({
-        ok: true,
-        ref: {
-          projectId: jawwalFirebaseRuntimeRef.projectId,
-          appId: jawwalFirebaseRuntimeRef.appId,
-          databaseUrl: jawwalFirebaseRuntimeRef.databaseUrl,
-          storageBucket: jawwalFirebaseRuntimeRef.storageBucket,
-          hasFirebaseApiKey: Boolean(jawwalFirebaseRuntimeRef.apiKey),
-          updatedAt: jawwalFirebaseRuntimeRef.updatedAt,
-        },
-        probe,
-        checkedAt: jawwalFirebaseRuntimeRef.updatedAt,
-      });
-    } catch (err) {
-      return res.status(400).json({
-        error: err instanceof Error ? err.message : 'تعذر فحص عنوان Firebase المرجعي لجوال بي',
-      });
-    }
-  });
-
-  app.post('/api/jawwalpay/acceptance-probe', requireAdmin, async (req, res) => {
-    try {
-      const { baseUrl, iframeId, integrationId, samplePaymentKey } = req.body ?? {};
-      const vaulted =
-        externalWalletVault.get(JAWWALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
-      const targetBase =
-        (typeof baseUrl === 'string' && baseUrl.trim()) ||
-        vaulted?.apiEndpoint ||
-        acceptanceIframeRuntimeRef.baseUrl;
-      if (!targetBase) {
-        return res.status(400).json({
-          error: 'يرجى إدخال رابط HTTPS الأساسي لبوابة الدفع (Base URL) أولاً',
-        });
-      }
-      const cleanIframeId =
-        (typeof iframeId === 'string' && iframeId.trim()) ||
-        vaulted?.acceptanceIframeId ||
-        acceptanceIframeRuntimeRef.iframeId;
-      if (!cleanIframeId) {
-        return res.status(400).json({
-          error: 'يرجى إدخال معرف الإطار (IframeID) لبناء مسار الدفع الصحيح /api/acceptance/iframes/{IframeID}?payment_token={PaymentKey}',
-        });
-      }
-      const cleanIntegrationId =
-        (typeof integrationId === 'string' && integrationId.trim()) ||
-        vaulted?.acceptanceIntegrationId ||
-        acceptanceIframeRuntimeRef.integrationId;
-
-      const probe = await probeAcceptanceIframeGateway({
-        baseUrl: targetBase,
-        iframeId: cleanIframeId,
-      });
-
-      let exactSampleUrl: string | undefined;
-      if (typeof samplePaymentKey === 'string' && samplePaymentKey.trim()) {
-        exactSampleUrl = buildAcceptanceIframePaymentUrl({
-          baseUrl: targetBase,
-          iframeId: cleanIframeId,
-          paymentKey: samplePaymentKey.trim(),
-        }).toString();
-      }
-
-      acceptanceIframeRuntimeRef.baseUrl = assertValidExternalHttpsUrl(targetBase).origin;
-      acceptanceIframeRuntimeRef.iframeId = cleanIframeId.slice(0, 64);
-      acceptanceIframeRuntimeRef.integrationId = cleanIntegrationId.slice(0, 64);
-      acceptanceIframeRuntimeRef.updatedAt = new Date().toISOString();
-
-      const existingVault = externalWalletVault.get(JAWWALPAY_RAIL_ID);
-      if (existingVault) {
-        externalWalletVault.set(JAWWALPAY_RAIL_ID, {
-          ...existingVault,
-          acceptanceIframeId: acceptanceIframeRuntimeRef.iframeId,
-          acceptanceIntegrationId: acceptanceIframeRuntimeRef.integrationId || undefined,
-          updatedAt: acceptanceIframeRuntimeRef.updatedAt,
-        });
-      }
-
-      return res.json({
-        ok: true,
-        ...probe,
-        exactSampleUrl,
-        iframeId: acceptanceIframeRuntimeRef.iframeId,
-        integrationId: acceptanceIframeRuntimeRef.integrationId,
-        checkedAt: acceptanceIframeRuntimeRef.updatedAt,
-      });
-    } catch (err) {
-      return res.status(400).json({
-        error: err instanceof Error ? err.message : 'تعذر بناء وفحص مسار الدفع Iframe',
-      });
-    }
-  });
-
-  app.post('/api/jawwalpay/acceptance-session', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const authUser = req.authUser!;
-      const rateKey = `acc_iframe:${authUser.uid}`;
-      if (!checkRateLimit(rateKey, 15, 10 * 60 * 1000)) {
-        return res.status(429).json({ error: 'تم تجاوز حد إنشاء جلسات الدفع المؤقت، يرجى الانتظار' });
-      }
-
-      const { amountMinor, currency, iframeId, integrationId, customerPhone, customerName } = req.body ?? {};
-      if (!['ILS', 'USD', 'JOD'].includes(currency)) {
-        return res.status(400).json({ error: 'العملة المطلوبة غير مدعومة' });
-      }
-      const validAmountMinor = Math.trunc(Number(amountMinor));
-      if (!Number.isSafeInteger(validAmountMinor) || validAmountMinor <= 0) {
-        return res.status(400).json({ error: 'مبلغ الدفع غير صالح' });
-      }
-
-      const vaulted =
-        externalWalletVault.get(JAWWALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
-      const effectiveIframeId =
-        (typeof iframeId === 'string' && iframeId.trim()) ||
-        vaulted?.acceptanceIframeId ||
-        acceptanceIframeRuntimeRef.iframeId;
-      const effectiveIntegrationId =
-        (typeof integrationId === 'string' && integrationId.trim()) ||
-        vaulted?.acceptanceIntegrationId ||
-        acceptanceIframeRuntimeRef.integrationId;
-
-      if (!vaulted?.apiEndpoint || !vaulted?.apiKey) {
-        const missingFields: string[] = [];
-        if (!vaulted?.apiEndpoint) missingFields.push('JAWWALPAY_API_URL (رابط HTTPS الرسمي)');
-        if (!vaulted?.apiKey) missingFields.push('JAWWALPAY_API_KEY (مفتاح API الرسمي)');
-        return res.status(503).json({
-          ok: false,
-          errorCode: 'JAWWALPAY_MISSING_CONFIG',
-          missingFields,
-          error:
-            'بوابة الدفع جوال بي غير مهيأة برابط HTTPS ومفتاح API على الخادم بعد. يرجى إدخالهما من مركز التكاملات في لوحة الإدارة أو متغيرات الخادم.',
-        });
-      }
-      if (!effectiveIframeId || !effectiveIntegrationId) {
-        const missingFields: string[] = [];
-        if (!effectiveIframeId) missingFields.push('IframeID');
-        if (!effectiveIntegrationId) missingFields.push('Integration ID');
-        return res.status(400).json({
-          ok: false,
-          errorCode: 'JAWWALPAY_IFRAME_IDS_MISSING',
-          missingFields,
-          error: 'يلزم إعداد IframeID و Integration ID في لوحة المشرف قبل إنشاء جلسة الدفع',
-        });
-      }
-
-      const nameParts = String(customerName || authUser.email || 'RUKN User').trim().split(/\s+/);
-      const session = await createAcceptancePaymentSession({
-        config: vaulted,
-        iframeId: effectiveIframeId,
-        integrationId: effectiveIntegrationId,
-        amountMinor: validAmountMinor,
-        currency,
-        merchantOrderId: `RKN_${authUser.uid.slice(0, 8)}_${Date.now()}`,
-        customerEmail: authUser.email,
-        customerPhone: typeof customerPhone === 'string' ? customerPhone : undefined,
-        customerFirstName: nameParts[0] || 'RUKN',
-        customerLastName: nameParts.slice(1).join(' ') || 'Wallet',
-      });
-
-      return res.status(session.ok ? 200 : 400).json(session);
-    } catch (err) {
-      return res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'تعذر إنشاء جلسة الدفع عبر Iframe',
-      });
-    }
-  });
-
-  app.post('/api/jawwalpay/mpay-operation', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const authUser = req.authUser!;
-      const { operation, payload, idempotencyKey } = req.body ?? {};
-      if (typeof operation !== 'string' || !JAWWALPAY_MPAY_OPERATION_MAP[operation]) {
-        return res.status(400).json({ error: 'عملية MPAY المطلوبة غير معروفة أو غير معتمدة' });
-      }
-      if (JAWWALPAY_MPAY_ADMIN_ONLY_OPS.has(operation) && !(await isCallerAdmin(authUser))) {
-        return res.status(403).json({ error: 'هذه العملية في بوابة MPAY مخصصة للمشرفين المعتمدين فقط' });
-      }
-
-      const vaulted =
-        externalWalletVault.get(JAWWALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
-      if (!vaulted?.apiEndpoint || !vaulted?.apiKey) {
-        const missingFields: string[] = [];
-        if (!vaulted?.apiEndpoint) missingFields.push('JAWWALPAY_API_URL');
-        if (!vaulted?.apiKey) missingFields.push('JAWWALPAY_API_KEY');
-        return res.status(503).json({
-          ok: false,
-          errorCode: 'JAWWALPAY_MISSING_CONFIG',
-          missingFields,
-          error: 'بوابة جوال بي MPAY غير مهيأة برابط HTTPS معتمد ومفتاح API على الخادم بعد',
-        });
-      }
-
-      const safePayload =
-        payload && typeof payload === 'object' && !Array.isArray(payload)
-          ? (payload as Record<string, unknown>)
-          : {};
-
-      const opResult = await executeJawwalMpayOperation({
-        config: vaulted,
-        operationSymbol: operation,
-        payload: safePayload,
-        idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey.slice(0, 128) : undefined,
-      });
-
-      return res.status(opResult.ok ? 200 : 400).json(opResult);
-    } catch (err) {
-      return res.status(400).json({
-        error: err instanceof Error ? err.message : 'تعذر تنفيذ عملية MPAY عبر الخادم',
-      });
-    }
-  });
-
-  app.post('/api/external-wallets/configure', requireAdmin, async (req, res) => {
-    try {
-      const {
-        railId,
-        apiEndpoint,
-        verifyEndpoint,
-        authMode,
-        headerName,
-        apiKey,
-        hmacSecret,
-        merchantId,
-        palpayUserToken,
-        palpaySource,
-        palpayHisabiVer,
-        palpayDeviceUdid,
-        palpayTransferMode,
-        mpayRootsToken,
-        mpayWorkflow,
-        acceptanceIframeId,
-        acceptanceIntegrationId,
-        firebaseProjectId,
-        firebaseAppId,
-        firebaseDatabaseUrl,
-        firebaseStorageBucket,
-        firebaseApiKey,
-      } = req.body ?? {};
-
-      if (typeof railId !== 'string' || !SUPPORTED_EXTERNAL_RAIL_IDS.has(railId)) {
-        return res.status(400).json({ error: 'الربط الخارجي متاح فقط لمحفظة بال بي (PalPay) وجوال بي (Jawwal Pay)' });
-      }
-
-      const isJawwal = railId === JAWWALPAY_RAIL_ID;
-      const rawUrl = typeof apiEndpoint === 'string' ? apiEndpoint.trim() : '';
-      if (isJawwal && !rawUrl) {
-        return res.status(400).json({
-          error: 'يرجى إدخال رابط Jawwal Pay MPAY API الرسمي المعتمد (HTTPS) — لا يُسمح بتخمين عنوان الخادم',
-        });
-      }
-      const chosenUrl = rawUrl || PALPAY_DEFAULT_BASE_URL;
-      const parsedEndpoint = assertValidExternalHttpsUrl(chosenUrl);
-      let parsedVerify = '';
-      if (typeof verifyEndpoint === 'string' && verifyEndpoint.trim()) {
-        parsedVerify = assertValidExternalHttpsUrl(verifyEndpoint).toString();
-      }
-
-      const validAuthMode: ExternalWalletAuthMode =
-        !isJawwal && authMode === 'PALPAY_V1'
-          ? 'PALPAY_V1'
-          : isJawwal && authMode === 'JAWWALPAY_MPAY'
-          ? 'JAWWALPAY_MPAY'
-          : authMode === 'API_KEY_HEADER' || authMode === 'HMAC_SHA256'
-          ? authMode
-          : 'BEARER';
-
-      const existing = externalWalletVault.get(railId) || hydrateExternalRailFromEnvOrRequest(railId);
-      const effectiveKey = isJawwal
-        ? (typeof apiKey === 'string' && apiKey.trim()) ||
-          existing?.apiKey ||
-          (process.env.JAWWALPAY_API_KEY || '').trim()
-        : (typeof apiKey === 'string' && apiKey.trim()) ||
-          existing?.apiKey ||
-          (process.env.PALPAY_API_KEY || process.env.PALPAY_USER_TOKEN || process.env.EXTERNAL_WALLET_API_KEY || '').trim();
-
-      const effectiveHmac = isJawwal
-        ? (typeof hmacSecret === 'string' && hmacSecret.trim()) ||
-          existing?.hmacSecret ||
-          (process.env.JAWWALPAY_HMAC_SECRET || '').trim()
-        : (typeof hmacSecret === 'string' && hmacSecret.trim()) ||
-          existing?.hmacSecret ||
-          (process.env.PALPAY_HMAC_SECRET || process.env.EXTERNAL_WALLET_HMAC_SECRET || '').trim();
-
-      if (!effectiveKey) {
-        return res.status(400).json({
-          error: isJawwal
-            ? 'يلزم إدخال مفتاح API Key الرسمي الخاص ببوابة جوال بي MPAY لحفظه على الخادم'
-            : 'يلزم إدخال مفتاح API Key أو AuthToken الخاص بمحفظة بال بي (PalPay) لحفظه على الخادم',
-        });
-      }
-
-      const effectiveMerchantId = isJawwal
-        ? (typeof merchantId === 'string' && merchantId.trim()) ||
-          existing?.merchantId ||
-          (process.env.JAWWALPAY_MERCHANT_ID || '').trim()
-        : undefined;
-
-      const effectiveMpayRootsToken = isJawwal
-        ? (typeof mpayRootsToken === 'string' && mpayRootsToken.trim()) ||
-          existing?.mpayRootsToken ||
-          (process.env.JAWWALPAY_MPAY_ROOTS_TOKEN || '').trim() ||
-          undefined
-        : undefined;
-
-      const validMpayWorkflow: JawwalMpayWorkflow =
-        mpayWorkflow === 'CREATE_CONFIRM'
-          ? 'CREATE_CONFIRM'
-          : mpayWorkflow === 'ACCEPTANCE_IFRAME'
-          ? 'ACCEPTANCE_IFRAME'
-          : 'INITIATE_CONFIRM';
-
-      const effectiveAcceptanceIframeId = isJawwal
-        ? (typeof acceptanceIframeId === 'string' && acceptanceIframeId.trim()) ||
-          existing?.acceptanceIframeId ||
-          acceptanceIframeRuntimeRef.iframeId ||
-          undefined
-        : undefined;
-      const effectiveAcceptanceIntegrationId = isJawwal
-        ? (typeof acceptanceIntegrationId === 'string' && acceptanceIntegrationId.trim()) ||
-          existing?.acceptanceIntegrationId ||
-          acceptanceIframeRuntimeRef.integrationId ||
-          undefined
-        : undefined;
-
-      const effectiveUserToken = !isJawwal
-        ? (typeof palpayUserToken === 'string' && palpayUserToken.trim()) ||
-          existing?.palpayUserToken ||
-          (process.env.PALPAY_USER_TOKEN || '').trim() ||
-          effectiveKey
-        : undefined;
-
-      const validTransferMode: PalPayTransferWorkflow =
-        palpayTransferMode === 'DIRECT_TRANSFER' ? 'DIRECT_TRANSFER' : 'PAY_TO_FRIEND';
-
-      const secretCfg: ExternalWalletSecretConfig = {
-        railId,
-        apiEndpoint: parsedEndpoint.toString(),
-        verifyEndpoint: parsedVerify || undefined,
-        authMode: validAuthMode,
-        headerName: typeof headerName === 'string' && headerName.trim() ? headerName.trim().slice(0, 60) : undefined,
-        apiKey: effectiveKey,
-        hmacSecret: effectiveHmac || undefined,
-        merchantId: effectiveMerchantId ? effectiveMerchantId.slice(0, 80) : undefined,
-        palpayUserToken: effectiveUserToken,
-        palpaySource: !isJawwal
-          ? typeof palpaySource === 'string' && palpaySource.trim()
-            ? palpaySource.trim().slice(0, 40)
-            : existing?.palpaySource || 'ANDROID'
-          : undefined,
-        palpayHisabiVer: !isJawwal
-          ? typeof palpayHisabiVer === 'string' && palpayHisabiVer.trim()
-            ? palpayHisabiVer.trim().slice(0, 40)
-            : existing?.palpayHisabiVer
-          : undefined,
-        palpayDeviceUdid: !isJawwal
-          ? typeof palpayDeviceUdid === 'string' && palpayDeviceUdid.trim()
-            ? palpayDeviceUdid.trim().slice(0, 128)
-            : existing?.palpayDeviceUdid
-          : undefined,
-        palpayTransferMode: !isJawwal ? validTransferMode : undefined,
-        mpayRootsToken: effectiveMpayRootsToken ? effectiveMpayRootsToken.slice(0, 512) : undefined,
-        mpayWorkflow: isJawwal ? validMpayWorkflow : undefined,
-        acceptanceIframeId: effectiveAcceptanceIframeId ? effectiveAcceptanceIframeId.slice(0, 64) : undefined,
-        acceptanceIntegrationId: effectiveAcceptanceIntegrationId
-          ? effectiveAcceptanceIntegrationId.slice(0, 64)
-          : undefined,
-        firebaseProjectId: isJawwal
-          ? (typeof firebaseProjectId === 'string' && firebaseProjectId.trim()
-              ? firebaseProjectId.trim().slice(0, 120)
-              : jawwalFirebaseRuntimeRef.projectId)
-          : undefined,
-        firebaseAppId: isJawwal
-          ? (typeof firebaseAppId === 'string' && firebaseAppId.trim()
-              ? firebaseAppId.trim().slice(0, 160)
-              : jawwalFirebaseRuntimeRef.appId)
-          : undefined,
-        firebaseDatabaseUrl: isJawwal
-          ? (typeof firebaseDatabaseUrl === 'string' && firebaseDatabaseUrl.trim()
-              ? firebaseDatabaseUrl.trim().slice(0, 240)
-              : jawwalFirebaseRuntimeRef.databaseUrl)
-          : undefined,
-        firebaseStorageBucket: isJawwal
-          ? (typeof firebaseStorageBucket === 'string' && firebaseStorageBucket.trim()
-              ? firebaseStorageBucket.trim().slice(0, 160)
-              : jawwalFirebaseRuntimeRef.storageBucket)
-          : undefined,
-        firebaseApiKey: isJawwal
-          ? (typeof firebaseApiKey === 'string' && firebaseApiKey.trim()
-              ? firebaseApiKey.trim().slice(0, 256)
-              : jawwalFirebaseRuntimeRef.apiKey || undefined)
-          : undefined,
-        updatedAt: new Date().toISOString(),
-      };
-      if (isJawwal) {
-        if (secretCfg.acceptanceIframeId) acceptanceIframeRuntimeRef.iframeId = secretCfg.acceptanceIframeId;
-        if (secretCfg.acceptanceIntegrationId) {
-          acceptanceIframeRuntimeRef.integrationId = secretCfg.acceptanceIntegrationId;
-        }
-        acceptanceIframeRuntimeRef.baseUrl = parsedEndpoint.origin;
-        acceptanceIframeRuntimeRef.updatedAt = secretCfg.updatedAt;
-        if (secretCfg.firebaseProjectId) jawwalFirebaseRuntimeRef.projectId = secretCfg.firebaseProjectId;
-        if (secretCfg.firebaseAppId) jawwalFirebaseRuntimeRef.appId = secretCfg.firebaseAppId;
-        if (secretCfg.firebaseDatabaseUrl) jawwalFirebaseRuntimeRef.databaseUrl = secretCfg.firebaseDatabaseUrl;
-        if (secretCfg.firebaseStorageBucket) jawwalFirebaseRuntimeRef.storageBucket = secretCfg.firebaseStorageBucket;
-        if (secretCfg.firebaseApiKey) jawwalFirebaseRuntimeRef.apiKey = secretCfg.firebaseApiKey;
-        jawwalFirebaseRuntimeRef.updatedAt = secretCfg.updatedAt;
-      }
-      externalWalletVault.set(railId, secretCfg);
-      saveRailNonSecretMeta(secretCfg);
-      setVaultSecret({
-        entryId: railId,
-        category: 'WALLET_RAIL',
-        label: isJawwal ? 'Jawwal Pay MPAY Gateway' : 'PalPay Mahfazati v1.0',
-        secrets: {
-          apiKey: secretCfg.apiKey,
-          ...(secretCfg.hmacSecret ? { hmacSecret: secretCfg.hmacSecret } : {}),
-          ...(secretCfg.palpayUserToken ? { userToken: secretCfg.palpayUserToken } : {}),
-          ...(secretCfg.mpayRootsToken ? { rootsToken: secretCfg.mpayRootsToken } : {}),
-          ...(secretCfg.firebaseApiKey ? { firebaseApiKey: secretCfg.firebaseApiKey } : {}),
-        },
-      });
-
-      const probe = await probeExternalWalletApi(secretCfg);
-      return res.json({
-        ok: true,
-        railId,
-        hasCredentials: true,
-        connectionStatus: probe.connected ? 'CONNECTED' : 'ERROR',
-        httpStatus: probe.httpStatus,
-        latencyMs: probe.latencyMs,
-        error: probe.error || '',
-        checkedAt: secretCfg.updatedAt,
-      });
-    } catch (err) {
-      return res.status(400).json({
-        error: err instanceof Error ? err.message : 'تعذر ضبط واختبار بوابة المحفظة الخارجية عبر API',
-      });
-    }
-  });
-
-  const externalBeneficiaryBindings = new Map<
-    string,
-    {
-      uid: string;
-      railId: string;
-      normalizedIdentifier: string;
-      bankNumber: string;
-      destinationCode: string;
-      useSwitch: boolean;
-      expiresAtMs: number;
-    }
-  >();
-
-  app.post('/api/external-wallets/verify-recipient', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const authUser = req.authUser!;
-      const rateKey = `ext_verify:${authUser.uid}`;
-      if (!checkRateLimit(rateKey, 30, 10 * 60 * 1000)) {
-        return res.status(429).json({ ok: false, error: 'تم تجاوز حد طلبات التحقق المؤقت، يرجى الانتظار قليلاً' });
-      }
-      const {
-        railId,
-        apiEndpoint,
-        verifyEndpoint,
-        authMode,
-        headerName,
-        recipientIdentifier,
-        currency,
-        bankNumber,
-        destinationCode,
-        useSwitch,
-      } = req.body ?? {};
-      if (typeof railId !== 'string' || !SUPPORTED_EXTERNAL_RAIL_IDS.has(railId)) {
-        return res.status(400).json({ error: 'الربط الخارجي متاح فقط لمحفظة بال بي وجوال بي عبر API' });
-      }
-      if (typeof recipientIdentifier !== 'string' || recipientIdentifier.trim().length < 3) {
-        return res.status(400).json({ error: 'يرجى مراجعة رقم الهاتف' });
-      }
-      const isJawwal = railId === JAWWALPAY_RAIL_ID;
-      const vaulted = externalWalletVault.get(railId) || hydrateExternalRailFromEnvOrRequest(railId);
-      const effectiveEndpoint =
-        vaulted?.apiEndpoint ||
-        (typeof apiEndpoint === 'string' && apiEndpoint.trim()
-          ? apiEndpoint.trim()
-          : isJawwal
-          ? ''
-          : PALPAY_DEFAULT_BASE_URL);
-      if (!effectiveEndpoint || !vaulted?.apiKey) {
-        const missingFields: string[] = isJawwal
-          ? [
-              ...(!effectiveEndpoint ? ['JAWWALPAY_API_URL (رابط HTTPS الرسمي لبوابة MPAY)'] : []),
-              ...(!vaulted?.apiKey ? ['JAWWALPAY_API_KEY (مفتاح API الرسمي)'] : []),
-            ]
-          : ['PALPAY_API_KEY / AuthToken (أو X-PALPAY-UserToken)'];
-        return res.status(503).json({
-          ok: false,
-          verified: false,
-          errorCode: isJawwal ? 'JAWWALPAY_MISSING_CONFIG' : 'PALPAY_MISSING_CREDENTIALS',
-          missingFields,
-          error: isJawwal
-            ? 'بوابة محفظة جوال بي (Jawwal Pay API) غير مهيأة برابط رسمي ومفتاح API على الخادم بعد. الملفات المتوفرة تحتوي على إحداثيات Firebase وقوالب MPAY فقط دون رابط أو مفتاح API حي؛ يلزم إدخالهما في مركز التكاملات بلوحة الإدارة.'
-            : 'بوابة محفظة بال بي (PalPay API) غير مهيأة بمفتاح AuthToken / API Key على الخادم بعد. الملفات المتوفرة تحتوي على رابط mahfazatim2.palpay.ps والمسارات فقط دون مفتاح AuthToken؛ يلزم إدخاله في مركز التكاملات أو تكامل PalPay بلوحة الإدارة.',
-        });
-      }
-
-      const configToUse: ExternalWalletSecretConfig = {
-        ...vaulted,
-        railId,
-        apiEndpoint: assertValidExternalHttpsUrl(effectiveEndpoint).toString(),
-        verifyEndpoint:
-          vaulted.verifyEndpoint ||
-          (typeof verifyEndpoint === 'string' && verifyEndpoint.trim()
-            ? assertValidExternalHttpsUrl(verifyEndpoint).toString()
-            : undefined),
-        authMode:
-          vaulted.authMode ||
-          (!isJawwal && authMode === 'PALPAY_V1'
-            ? 'PALPAY_V1'
-            : isJawwal && authMode === 'JAWWALPAY_MPAY'
-            ? 'JAWWALPAY_MPAY'
-            : authMode === 'API_KEY_HEADER' || authMode === 'HMAC_SHA256'
-            ? authMode
-            : 'BEARER'),
-        headerName: vaulted.headerName || (typeof headerName === 'string' ? headerName : undefined),
-      };
-
-      const cleanBank = typeof bankNumber === 'string' && bankNumber.trim() ? bankNumber.trim().slice(0, 16) : '89';
-      const cleanDest = typeof destinationCode === 'string' ? destinationCode.trim().slice(0, 64) : '';
-      const cleanSwitch = typeof useSwitch === 'boolean' ? useSwitch : true;
-
-      const check = await verifyExternalRecipientViaApi({
-        config: configToUse,
-        recipientIdentifier: recipientIdentifier.trim(),
-        currency: ['ILS', 'USD', 'JOD'].includes(currency) ? currency : 'ILS',
-        bankNumber: cleanBank,
-        destinationCode: cleanDest,
-        useSwitch: cleanSwitch,
-      });
-
-      if (!check.verified) {
-        return res.status(400).json({
-          ok: false,
-          verified: false,
-          nameAvailable: false,
-          errorCategory: check.errorCategory || 'VERIFICATION_FAILED',
-          httpStatus: check.httpStatus,
-          latencyMs: check.latencyMs,
-          error: check.error || 'تعذر التحقق من الحساب',
-        });
-      }
-
-      let verificationToken = '';
-      if (!isJawwal) {
-        const now = Date.now();
-        for (const [k, v] of externalBeneficiaryBindings.entries()) {
-          if (v.expiresAtMs <= now) externalBeneficiaryBindings.delete(k);
-        }
-        const normalizedId = /^PPY-/i.test(recipientIdentifier.trim())
-          ? recipientIdentifier.trim()
-          : validatePalPayMobileNumber(recipientIdentifier).normalized || recipientIdentifier.trim();
-        verificationToken = `ext_bvt_${crypto.randomBytes(16).toString('hex')}`;
-        externalBeneficiaryBindings.set(verificationToken, {
-          uid: authUser.uid,
-          railId,
-          normalizedIdentifier: normalizedId,
-          bankNumber: cleanBank,
-          destinationCode: cleanDest,
-          useSwitch: cleanSwitch,
-          expiresAtMs: now + 15 * 60 * 1000,
-        });
-      }
-
-      return res.json({
-        ok: true,
-        ...check,
-        verificationToken,
-      });
-    } catch (err) {
-      return res.status(400).json({
-        error: err instanceof Error ? err.message : 'فشل التحقق عبر API المحفظة الشريكة',
-      });
-    }
-  });
-
-  app.post('/api/external-wallets/dispatch', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const authUser = req.authUser!;
-      const {
-        railId,
-        apiEndpoint,
-        authMode,
-        headerName,
-        referenceNumber,
-        idempotencyKey,
-        senderAccountNumber,
-        senderName,
-        recipientIdentifier,
-        amountMinor,
-        currency,
-        note,
-        verificationToken,
-        bankNumber,
-        destinationCode,
-        useSwitch,
-      } = req.body ?? {};
-
-      if (typeof railId !== 'string' || !SUPPORTED_EXTERNAL_RAIL_IDS.has(railId)) {
-        return res.status(400).json({
-          accepted: false,
-          httpStatus: 0,
-          latencyMs: 0,
-          externalTxId: '',
-          error: 'الربط الخارجي متاح فقط لمحفظة بال بي وجوال بي عبر API',
-        });
-      }
-
-      if (
-        typeof referenceNumber !== 'string' ||
-        typeof recipientIdentifier !== 'string' ||
-        !['ILS', 'USD', 'JOD'].includes(currency)
-      ) {
-        return res.status(400).json({ error: 'بيانات طلب التحويل الخارجي غير مكتملة' });
-      }
-
-      const rateKey = `ext_tx:${authUser.uid}`;
-      if (!checkRateLimit(rateKey, 20, 10 * 60 * 1000)) {
-        return res.status(429).json({ error: 'تم تجاوز حد التحويلات الخارجية المؤقت، يرجى الانتظار' });
-      }
-
-      const isJawwal = railId === JAWWALPAY_RAIL_ID;
-      let dispatchRecipient = recipientIdentifier.trim();
-      let dispatchBank = typeof bankNumber === 'string' && bankNumber.trim() ? bankNumber.trim().slice(0, 16) : '89';
-      let dispatchDest = typeof destinationCode === 'string' ? destinationCode.trim().slice(0, 64) : '';
-      let dispatchSwitch = typeof useSwitch === 'boolean' ? useSwitch : true;
-
-      if (!isJawwal) {
-        if (typeof verificationToken !== 'string' || !verificationToken.trim()) {
-          return res.status(400).json({
-            accepted: false,
-            httpStatus: 400,
-            latencyMs: 0,
-            externalTxId: '',
-            error: 'يجب التحقق من حساب المستفيد في PalPay وتأكيده قبل تنفيذ الحوالة',
-          });
-        }
-        const binding = externalBeneficiaryBindings.get(verificationToken.trim());
-        if (!binding || binding.expiresAtMs <= Date.now()) {
-          return res.status(400).json({
-            accepted: false,
-            httpStatus: 400,
-            latencyMs: 0,
-            externalTxId: '',
-            error: 'انتهت صلاحية التحقق من المستفيد، يرجى إعادة التحقق من الحساب',
-          });
-        }
-        const normTarget = /^PPY-/i.test(dispatchRecipient)
-          ? dispatchRecipient
-          : validatePalPayMobileNumber(dispatchRecipient).normalized || dispatchRecipient;
-        if (binding.uid !== authUser.uid || binding.railId !== railId || binding.normalizedIdentifier !== normTarget) {
-          return res.status(400).json({
-            accepted: false,
-            httpStatus: 400,
-            latencyMs: 0,
-            externalTxId: '',
-            error: 'تم تعديل رقم المستفيد بعد التحقق؛ يرجى إعادة التحقق من الحساب',
-          });
-        }
-        dispatchRecipient = binding.normalizedIdentifier;
-        dispatchBank = binding.bankNumber;
-        dispatchDest = binding.destinationCode;
-        dispatchSwitch = binding.useSwitch;
-      }
-
-      const vaulted = externalWalletVault.get(railId) || hydrateExternalRailFromEnvOrRequest(railId);
-      const effectiveEndpoint = vaulted?.apiEndpoint || (typeof apiEndpoint === 'string' ? apiEndpoint.trim() : '');
-      if (!effectiveEndpoint || !vaulted?.apiKey) {
-        const missingFields: string[] = isJawwal
-          ? [
-              ...(!effectiveEndpoint ? ['JAWWALPAY_API_URL (رابط HTTPS الرسمي لبوابة MPAY)'] : []),
-              ...(!vaulted?.apiKey ? ['JAWWALPAY_API_KEY (مفتاح API الرسمي)'] : []),
-            ]
-          : ['PALPAY_API_KEY / AuthToken (أو X-PALPAY-UserToken)'];
-        return res.status(503).json({
-          accepted: false,
-          httpStatus: 503,
-          latencyMs: 0,
-          externalTxId: '',
-          errorCode: isJawwal ? 'JAWWALPAY_MISSING_CONFIG' : 'PALPAY_MISSING_CREDENTIALS',
-          missingFields,
-          error: isJawwal
-            ? 'بوابة محفظة جوال بي (Jawwal Pay API) غير مربوطة بمفتاح API ورابط HTTPS معتمد على الخادم بعد. يرجى إدخالهما في مركز التكاملات بلوحة الإدارة.'
-            : 'بوابة محفظة بال بي (PalPay API) غير مربوطة بمفتاح AuthToken / API Key على الخادم بعد. يرجى إدخال المفتاح في مركز التكاملات أو تكامل PalPay بلوحة الإدارة.',
-        });
-      }
-
-      const validAmountMinor = Math.trunc(Number(amountMinor));
-      if (!Number.isSafeInteger(validAmountMinor) || validAmountMinor <= 0) {
-        return res.status(400).json({ error: 'مبلغ التحويل غير صالح' });
-      }
-
-      const configToUse: ExternalWalletSecretConfig = {
-        ...vaulted,
-        railId,
-        apiEndpoint: assertValidExternalHttpsUrl(effectiveEndpoint).toString(),
-        verifyEndpoint: vaulted.verifyEndpoint,
-        authMode:
-          vaulted.authMode ||
-          (!isJawwal && authMode === 'PALPAY_V1'
-            ? 'PALPAY_V1'
-            : isJawwal && authMode === 'JAWWALPAY_MPAY'
-            ? 'JAWWALPAY_MPAY'
-            : authMode === 'API_KEY_HEADER' || authMode === 'HMAC_SHA256'
-            ? authMode
-            : 'BEARER'),
-        headerName: vaulted.headerName || (typeof headerName === 'string' ? headerName : undefined),
-      };
-
-      const dispatchRes = await dispatchExternalWalletTransfer({
-        config: configToUse,
-        referenceNumber: referenceNumber.trim().slice(0, 40),
-        idempotencyKey: String(idempotencyKey || referenceNumber).slice(0, 128),
-        senderAccountNumber: String(senderAccountNumber || '').slice(0, 32),
-        senderName: String(senderName || '').slice(0, 140),
-        recipientIdentifier: dispatchRecipient.slice(0, 140),
-        amountMinor: validAmountMinor,
-        amountFormatted: formatMinorUnits(validAmountMinor, currency as Currency, false),
-        currency,
-        note: typeof note === 'string' ? note.slice(0, 240) : '',
-        bankNumber: dispatchBank,
-        destinationCode: dispatchDest,
-        useSwitch: dispatchSwitch,
-      });
-
-      return res.json(dispatchRes);
-    } catch (err) {
-      return res.status(400).json({
-        accepted: false,
-        httpStatus: 0,
-        latencyMs: 0,
-        externalTxId: '',
-        error: err instanceof Error ? err.message : 'تعذر تنفيذ التحويل المباشر عبر API',
-      });
-    }
-  });
-
+  // External wallet integrations are managed dynamically via /api/admin/external-providers (createExternalHubRouter)
   // ---------------------------------------------------------------------------
   // 6. Bulk Disbursement CSV/Sheet Validation Engine
   // ---------------------------------------------------------------------------
@@ -2795,31 +1836,6 @@ async function startServer() {
   // ---------------------------------------------------------------------------
   function buildCertificateHealthList(): CertExpiryReport[] {
     const reports: CertExpiryReport[] = [];
-    const mpayCertInfo = inspectMpayCertStatus();
-    const pubPem = (process.env.JAWWALPAY_MPAY_PUBLIC_CERT_PEM || '').trim();
-    const ncepPem = (process.env.JAWWALPAY_MPAY_NCEP_CERT_PEM || '').trim();
-    reports.push(
-      pubPem
-        ? inspectCertificatePemExpiry('mpay_public_cer', 'Jawwal Pay MPAY Public Cert (mpaypublic.cer)', pubPem)
-        : {
-            id: 'mpay_public_cer',
-            label: 'Jawwal Pay MPAY Public Cert (mpaypublic.cer)',
-            present: mpayCertInfo.mpayPublicCertConfigured,
-            daysRemaining: null,
-            status: mpayCertInfo.mpayPublicCertConfigured ? 'VALID' : 'MISSING',
-          }
-    );
-    reports.push(
-      ncepPem
-        ? inspectCertificatePemExpiry('mpay_ncep_cer', 'Jawwal Pay MPAY NCEP Cert (mpayNCEP.cer)', ncepPem)
-        : {
-            id: 'mpay_ncep_cer',
-            label: 'Jawwal Pay MPAY NCEP Cert (mpayNCEP.cer)',
-            present: mpayCertInfo.mpayNcepCertConfigured,
-            daysRemaining: null,
-            status: mpayCertInfo.mpayNcepCertConfigured ? 'VALID' : 'MISSING',
-          }
-    );
 
     for (const meta of listVaultInventoryMetadata()) {
       if (meta.category === 'CUSTOM_ADAPTER' || meta.category === 'CERTIFICATE') {
@@ -3255,450 +2271,461 @@ async function startServer() {
   });
 
   // ---------------------------------------------------------------------------
-  // 8. Dedicated PalPay Wallet Integration Module (/api/palpay/*)
+  // 8. Unified External Wallet Provider Hub & AL RUKN WALLET Partner API (/api/v1)
   // ---------------------------------------------------------------------------
-  function parsePalPayEnv(raw: unknown): PalPayEnvironment {
-    return raw === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX';
-  }
+  const partnerApiEngine = createRuknPartnerApiEngine();
+  app.use('/api', createEnterpriseRouter({ requireAuth, requireAdmin }));
+  app.use(
+    '/api',
+    createExternalHubRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createUsdtRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createCorporateTreasuryRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createUsdtDisbursementRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createTronCompleteRouter({
+      requireAuth,
+      requireAdmin,
+    })
+  );
+  app.use(
+    '/api',
+    createInstantWithdrawalRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createTronTreasuryMasterRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createFinancialApprovalRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createAdvancedTreasurySecurityRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createNabdCashRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  defaultUsdtCustodialEngine.startBackgroundMonitor(45_000);
+  app.use('/api/v1', partnerApiEngine.createPartnerPublicRouter());
+  app.use('/api/partner-api', partnerApiEngine.createAdminManagementRouter(requireAdmin));
+  app.use('/downloads', express.static(path.resolve(__dirname, 'public/downloads')));
 
-  app.get('/api/palpay/endpoints', requireAuth, (_req, res) => {
-    const prodVault =
-      externalWalletVault.get(PALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(PALPAY_RAIL_ID);
-    return res.json({
-      ok: true,
-      sandbox: getPalPayEnvConfig('SANDBOX'),
-      production: getPalPayEnvConfig('PRODUCTION'),
-      railPalPayLinked: Boolean(prodVault?.apiKey),
-      endpoints: getPalPayEndpointCatalog(),
-      notice:
-        'تنبيه امتثال: مسارات /api/v1.0/palpayaccount/* مستخرجة من تحليل APK أندرويد ويجب اعتمادها وتوثيقها رسمياً من PalPay قبل التشغيل الإنتاجي الحي.',
-    });
+  // ---------------------------------------------------------------------------
+  // 9. Multi-Provider SMS Gateway Vault & Live Connectivity (/api/messaging/providers)
+  // ---------------------------------------------------------------------------
+  app.get('/api/messaging/providers/vault-status', requireAdmin, (_req, res) => {
+    const inventory = listVaultInventoryMetadata();
+    const metaMap = readMessagingProvidersMeta();
+    const providers: Array<{
+      providerId: string;
+      hasCredentials: boolean;
+      maskedKeyTail: string;
+      rotatedCount: number;
+      updatedAt: string;
+    }> = [];
+
+    for (const item of inventory) {
+      if (item.category !== 'SMS_GATEWAY') continue;
+      const providerId = item.entryId === 'sms_tweetsms' ? 'sms_tweetsms' : item.entryId.replace(/^msg_/, '');
+      const vaultVals = getVaultSecretValues(item.entryId) || {};
+      const tailSource = vaultVals.apiKey || vaultVals.bearerToken || vaultVals.password || '';
+      providers.push({
+        providerId,
+        hasCredentials: item.hasSecrets,
+        maskedKeyTail: metaMap[providerId]?.maskedKeyTail || maskSecretTail(tailSource),
+        rotatedCount: item.rotatedCount,
+        updatedAt: item.updatedAt,
+      });
+    }
+
+    if (!providers.some((p) => p.providerId === 'sms_tweetsms') && smsGatewayState.apiKey) {
+      providers.push({
+        providerId: 'sms_tweetsms',
+        hasCredentials: true,
+        maskedKeyTail: maskSecretTail(smsGatewayState.apiKey),
+        rotatedCount: 1,
+        updatedAt: smsGatewayState.updatedAt || new Date().toISOString(),
+      });
+    }
+
+    return res.json({ ok: true, providers });
   });
 
-  app.post('/api/palpay/configure', requireAdmin, (req: AuthenticatedRequest, res) => {
+  app.post('/api/messaging/providers/:providerId/configure', requireAdmin, async (req, res) => {
     try {
-      const {
-        environment,
-        enabled,
-        simulationMode,
-        baseUrl,
-        apiVersion,
-        authMode,
-        sourceHeader,
-        hisabiVer,
-        deviceUdid,
-        timeoutMs,
-        maxRetries,
-        strictTls,
-        apiKey,
-        userToken,
-        hmacSecret,
-      } = req.body ?? {};
-      const env = parsePalPayEnv(environment);
-      const updated = configurePalPayEnvironment({
-        environment: env,
-        enabled: Boolean(enabled),
-        simulationMode: env === 'SANDBOX' ? Boolean(simulationMode) : false,
-        baseUrl: typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl.trim() : PALPAY_DEFAULT_BASE_URL,
-        apiVersion: typeof apiVersion === 'string' ? apiVersion : undefined,
-        authMode:
-          authMode === 'BEARER' || authMode === 'API_KEY_HEADER' || authMode === 'HMAC_SHA256'
-            ? authMode
-            : 'PALPAY_V1',
-        sourceHeader: typeof sourceHeader === 'string' ? sourceHeader : undefined,
-        hisabiVer: typeof hisabiVer === 'string' ? hisabiVer : undefined,
-        deviceUdid: typeof deviceUdid === 'string' ? deviceUdid : undefined,
-        timeoutMs: Number(timeoutMs || 12000),
-        maxRetries: maxRetries !== undefined ? Number(maxRetries) : undefined,
-        strictTls: typeof strictTls === 'boolean' ? strictTls : undefined,
-        apiKey: typeof apiKey === 'string' ? apiKey : undefined,
-        userToken: typeof userToken === 'string' ? userToken : undefined,
-        hmacSecret: typeof hmacSecret === 'string' ? hmacSecret : undefined,
+      const providerId = String(req.params.providerId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{2,80}$/.test(providerId)) {
+        return res.status(400).json({ ok: false, error: 'معرّف مزود الرسائل غير صالح' });
+      }
+      const body = req.body ?? {};
+      const baseUrl = String(body.baseUrl || '').trim();
+      assertValidExternalHttpsUrl(baseUrl);
+
+      const secretsObj = (body.secrets && typeof body.secrets === 'object' ? body.secrets : {}) as Record<string, unknown>;
+      const vaultEntryId = providerId === 'sms_tweetsms' ? 'sms_tweetsms' : `msg_${providerId}`;
+      const existingVault = getVaultSecretValues(vaultEntryId) || {};
+
+      const cleanSecrets: Record<string, string> = {};
+      for (const field of ['apiKey', 'apiSecret', 'password', 'bearerToken', 'hmacSecret']) {
+        const val = typeof secretsObj[field] === 'string' ? secretsObj[field].trim() : '';
+        if (val) cleanSecrets[field] = val;
+      }
+
+      const mergedCheck = { ...existingVault, ...cleanSecrets };
+      const tailSource =
+        cleanSecrets.apiKey ||
+        cleanSecrets.bearerToken ||
+        cleanSecrets.password ||
+        mergedCheck.apiKey ||
+        mergedCheck.bearerToken ||
+        mergedCheck.password ||
+        '';
+      if (!tailSource) {
+        return res.status(400).json({
+          ok: false,
+          error: 'يرجى إدخال مفتاح API أو رمز المصادقة على الأقل لحفظه داخل خزنة الخادم',
+        });
+      }
+
+      const vaultMeta = setVaultSecret({
+        entryId: vaultEntryId,
+        category: 'SMS_GATEWAY',
+        label: String(body.providerName || providerId).slice(0, 120),
+        secrets: {
+          ...cleanSecrets,
+          ...(typeof body.senderName === 'string' && body.senderName.trim()
+            ? { sender: body.senderName.trim().slice(0, 32) }
+            : {}),
+        },
       });
 
-      // Strict Sandbox/Production isolation: ONLY Production credentials sync into Citizen externalWalletVault (rail_palpay)
-      let syncedToCitizenRail = false;
-      if (env === 'PRODUCTION') {
-        const prodSecrets = getVaultSecretValues('palpay_production');
-        const envKey = (process.env.PALPAY_API_KEY || process.env.PALPAY_USER_TOKEN || '').trim();
-        const effectiveApiKey = prodSecrets?.apiKey || prodSecrets?.userToken || envKey;
-        if (effectiveApiKey) {
-          const prevRail = externalWalletVault.get(PALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(PALPAY_RAIL_ID);
-          const syncedCfg: ExternalWalletSecretConfig = {
-            ...(prevRail || {}),
-            railId: PALPAY_RAIL_ID,
-            apiEndpoint: updated.baseUrl,
-            authMode: updated.authMode,
-            apiKey: effectiveApiKey,
-            palpayUserToken: prodSecrets?.userToken || effectiveApiKey,
-            hmacSecret: prodSecrets?.hmacSecret || prevRail?.hmacSecret,
-            palpaySource: updated.sourceHeader,
-            palpayHisabiVer: updated.hisabiVer || prevRail?.palpayHisabiVer,
-            palpayDeviceUdid: updated.deviceUdid || prevRail?.palpayDeviceUdid,
-            palpayTransferMode: prevRail?.palpayTransferMode || 'PAY_TO_FRIEND',
-            updatedAt: updated.updatedAt,
-          };
-          externalWalletVault.set(PALPAY_RAIL_ID, syncedCfg);
-          saveRailNonSecretMeta(syncedCfg);
-          setVaultSecret({
-            entryId: PALPAY_RAIL_ID,
-            category: 'WALLET_RAIL',
-            label: 'PalPay Mahfazati v1.0',
-            secrets: {
-              apiKey: syncedCfg.apiKey,
-              ...(syncedCfg.hmacSecret ? { hmacSecret: syncedCfg.hmacSecret } : {}),
-              ...(syncedCfg.palpayUserToken ? { userToken: syncedCfg.palpayUserToken } : {}),
-            },
-          });
-          syncedToCitizenRail = true;
+      const maskedKeyTail = maskSecretTail(tailSource);
+      let connectionStatus: 'CONNECTED' | 'DISCONNECTED' | 'ERROR' | 'UNCONFIGURED' = 'DISCONNECTED';
+      let accountName = typeof body.accountName === 'string' ? body.accountName.trim() : '';
+
+      if (providerId === 'sms_tweetsms' || body.authType === 'TWEETSMS_V1') {
+        const effectiveBase = normalizeTweetSmsBaseUrl(baseUrl);
+        const userCheck = await checkTweetSmsAccount({
+          apiKey: mergedCheck.apiKey || tailSource,
+          baseUrl: effectiveBase,
+        });
+        connectionStatus = 'CONNECTED';
+        accountName = userCheck.name || accountName;
+        if (providerId === 'sms_tweetsms') {
+          smsGatewayState.apiKey = mergedCheck.apiKey || tailSource;
+          smsGatewayState.baseUrl = effectiveBase;
+          if (typeof body.senderName === 'string' && body.senderName.trim()) {
+            smsGatewayState.sender = body.senderName.trim();
+          }
+          smsGatewayState.source = 'ADMIN_SESSION';
+          smsGatewayState.accountName = accountName;
+          smsGatewayState.lastVerifiedBalance =
+            typeof userCheck.balance === 'number' ? userCheck.balance : smsGatewayState.lastVerifiedBalance;
+          smsGatewayState.updatedAt = vaultMeta.updatedAt;
         }
       }
 
-      return res.json({ ok: true, config: updated, syncedToCitizenRail });
+      saveMessagingProviderMeta({
+        providerId,
+        providerName: String(body.providerName || providerId),
+        baseUrl,
+        apiEndpoint: typeof body.apiEndpoint === 'string' ? body.apiEndpoint.trim() : '',
+        httpMethod: body.httpMethod === 'GET' ? 'GET' : 'POST',
+        authType: String(body.authType || 'API_KEY_HEADER'),
+        contentType:
+          body.contentType === 'application/x-www-form-urlencoded'
+            ? 'application/x-www-form-urlencoded'
+            : 'application/json',
+        senderName: typeof body.senderName === 'string' ? body.senderName.trim() : '',
+        accountName,
+        maskedKeyTail,
+        updatedAt: vaultMeta.updatedAt,
+      });
+
+      return res.json({
+        ok: true,
+        providerId,
+        hasCredentials: true,
+        maskedKeyTail,
+        connectionStatus,
+        accountName: accountName || undefined,
+        rotatedCount: vaultMeta.rotatedCount,
+        updatedAt: vaultMeta.updatedAt,
+      });
     } catch (err) {
       return res.status(400).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'تعذر حفظ إعدادات تكامل PalPay',
+        error: err instanceof Error ? err.message : 'تعذر حفظ إعدادات المزود في خزنة الأسرار',
       });
     }
   });
 
-  app.post('/api/palpay/test-connection', requireAdmin, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/messaging/providers/:providerId/test-connection', requireAdmin, async (req, res) => {
+    const startedAt = Date.now();
     try {
-      const env = parsePalPayEnv(req.body?.environment);
-      const result = await testPalPayConnection(env);
-      return res.json(result);
-    } catch (err) {
-      return res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'فشل اختبار الاتصال مع PalPay',
-      });
-    }
-  });
-
-  app.post('/api/palpay/accounts', requireAdmin, async (req: AuthenticatedRequest, res) => {
-    try {
-      const env = parsePalPayEnv(req.body?.environment);
-      const result = await getPalPayAccountsList(env);
-      return res.json(result);
-    } catch (err) {
-      return res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'تعذر جلب حسابات PalPay',
-      });
-    }
-  });
-
-  app.post('/api/palpay/verify-beneficiary', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const authUser = req.authUser!;
-      const rateKey = `palpay_verify:${authUser.uid}`;
-      if (!checkRateLimit(rateKey, 30, 10 * 60 * 1000)) {
-        return res.status(429).json({ ok: false, error: 'تم تجاوز حد طلبات التحقق من المستفيد، يرجى الانتظار' });
+      const providerId = String(req.params.providerId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{2,80}$/.test(providerId)) {
+        return res.status(400).json({ ok: false, error: 'معرّف المزود غير صالح' });
       }
-      const { environment, transferType, identifier, bankNumber, destinationCode, useSwitch, currency } = req.body ?? {};
-      if (typeof identifier !== 'string' || identifier.trim().length < 3) {
-        return res.status(400).json({ ok: false, error: 'يرجى مراجعة رقم الهاتف' });
-      }
-      const env = parsePalPayEnv(environment);
-      const wf: PalPayTransferWorkflow =
-        transferType === 'DIRECT_TRANSFER' ? 'DIRECT_TRANSFER' : 'PAY_TO_FRIEND';
-      const cur: Currency = currency === 'USD' || currency === 'JOD' ? currency : 'ILS';
-      const result = await verifyPalPayBeneficiary({
-        env,
-        ownerUid: authUser.uid,
-        transferType: wf,
-        identifier: identifier.trim(),
-        bankNumber: typeof bankNumber === 'string' ? bankNumber.trim().slice(0, 16) : undefined,
-        destinationCode: typeof destinationCode === 'string' ? destinationCode.trim().slice(0, 64) : undefined,
-        useSwitch: typeof useSwitch === 'boolean' ? useSwitch : undefined,
-        currency: cur,
-      });
-      return res.json(result);
-    } catch (err) {
-      return res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'تعذر التحقق من مستفيد PalPay',
-      });
-    }
-  });
+      const body = req.body ?? {};
+      const meta = readMessagingProvidersMeta()[providerId];
+      const baseUrl = String(body.baseUrl || meta?.baseUrl || '').trim();
+      const authType = String(body.authType || meta?.authType || 'API_KEY_HEADER');
+      const vaultEntryId = providerId === 'sms_tweetsms' ? 'sms_tweetsms' : `msg_${providerId}`;
+      const vaulted = getVaultSecretValues(vaultEntryId) || {};
 
-  app.post('/api/palpay/pre-transfer', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const authUser = req.authUser!;
-      const rateKey = `palpay_pre:${authUser.uid}`;
-      if (!checkRateLimit(rateKey, 25, 10 * 60 * 1000)) {
-        return res.status(429).json({ ok: false, error: 'تم تجاوز الحد المؤقت لطلبات PalPay، يرجى الانتظار' });
+      if (providerId === 'sms_tweetsms' && !vaulted.apiKey && smsGatewayState.apiKey) {
+        vaulted.apiKey = smsGatewayState.apiKey;
       }
-      const {
-        environment,
-        transferType,
-        senderAccountNumber,
-        beneficiaryIdentifier,
-        beneficiaryName,
-        beneficiaryVerificationToken,
-        bankNumber,
-        destinationCode,
-        useSwitch,
-        amountMinor,
-        currency,
-        description,
-        idempotencyKey,
-      } = req.body ?? {};
-      if (
-        typeof senderAccountNumber !== 'string' ||
-        senderAccountNumber.trim().length < 3 ||
-        typeof beneficiaryIdentifier !== 'string' ||
-        beneficiaryIdentifier.trim().length < 3
-      ) {
-        return res.status(400).json({ ok: false, error: 'بيانات حساب المرسل والمستفيد مطلوبة' });
-      }
-      const env = parsePalPayEnv(environment);
-      const wf: PalPayTransferWorkflow =
-        transferType === 'DIRECT_TRANSFER' ? 'DIRECT_TRANSFER' : 'PAY_TO_FRIEND';
-      const cur: Currency = currency === 'USD' || currency === 'JOD' ? currency : 'ILS';
 
-      const result = await createPalPayPreTransfer({
-        env,
-        ownerUid: authUser.uid,
-        transferType: wf,
-        senderAccountNumber: senderAccountNumber.trim().slice(0, 64),
-        beneficiaryIdentifier: beneficiaryIdentifier.trim().slice(0, 120),
-        beneficiaryName:
-          typeof beneficiaryName === 'string' ? beneficiaryName.trim().slice(0, 140) : '',
-        beneficiaryVerificationToken:
-          typeof beneficiaryVerificationToken === 'string' ? beneficiaryVerificationToken.trim() : undefined,
-        bankNumber: typeof bankNumber === 'string' ? bankNumber.trim().slice(0, 16) : undefined,
-        destinationCode: typeof destinationCode === 'string' ? destinationCode.trim().slice(0, 64) : undefined,
-        useSwitch: typeof useSwitch === 'boolean' ? useSwitch : undefined,
-        amountMinor: Math.trunc(Number(amountMinor)),
-        currency: cur,
-        description: typeof description === 'string' ? sanitizePlainText(description, 240) : '',
-        idempotencyKey: typeof idempotencyKey === 'string' ? idempotencyKey.trim().slice(0, 128) : undefined,
-      });
-      return res.json(result);
-    } catch (err) {
-      return res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'تعذر إنشاء طلب التحويل المبدئي عبر PalPay',
-      });
-    }
-  });
-
-  app.post('/api/palpay/confirm-transfer', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const authUser = req.authUser!;
-      const rateKey = `palpay_cfm:${authUser.uid}`;
-      if (!checkRateLimit(rateKey, 20, 10 * 60 * 1000)) {
-        return res.status(429).json({ ok: false, error: 'تم تجاوز الحد المؤقت لتأكيد التحويلات، يرجى الانتظار' });
-      }
-      const {
-        environment,
-        requestId,
-        idempotencyKey,
-        transferType,
-        operationRef,
-        providerRequestToken,
-        senderAccountNumber,
-        beneficiaryIdentifier,
-        beneficiaryName,
-        amountMinor,
-        feeMinor,
-        currency,
-        description,
-      } = req.body ?? {};
-      if (
-        typeof requestId !== 'string' ||
-        typeof idempotencyKey !== 'string' ||
-        typeof operationRef !== 'string' ||
-        typeof providerRequestToken !== 'string'
-      ) {
+      if (!vaulted.apiKey && !vaulted.bearerToken && !vaulted.password) {
         return res.status(400).json({
           ok: false,
-          error: 'يلزم إنشاء طلب مبدئي (preTransfer) والحصول على رمز العملية قبل التأكيد النهائي',
+          connectionStatus: 'UNCONFIGURED',
+          error: 'بيانات اعتماد المزود غير مهيأة في خزنة الخادم بعد. يرجى إدخال المفتاح وحفظه أولاً.',
         });
       }
-      const env = parsePalPayEnv(environment);
-      const wf: PalPayTransferWorkflow =
-        transferType === 'DIRECT_TRANSFER' ? 'DIRECT_TRANSFER' : 'PAY_TO_FRIEND';
-      const cur: Currency = currency === 'USD' || currency === 'JOD' ? currency : 'ILS';
 
-      const result = await confirmPalPayTransfer({
-        env,
-        ownerUid: authUser.uid,
-        requestId: requestId.trim(),
-        idempotencyKey: idempotencyKey.trim(),
-        transferType: wf,
-        operationRef: operationRef.trim(),
-        providerRequestToken: providerRequestToken.trim(),
-        senderAccountNumber: String(senderAccountNumber || '').trim().slice(0, 64),
-        beneficiaryIdentifier: String(beneficiaryIdentifier || '').trim().slice(0, 120),
-        beneficiaryName: String(beneficiaryName || '').trim().slice(0, 140),
-        amountMinor: Math.trunc(Number(amountMinor)),
-        feeMinor: Math.max(0, Math.trunc(Number(feeMinor || 0))),
-        currency: cur,
-        description: typeof description === 'string' ? sanitizePlainText(description, 240) : '',
-      });
-      return res.json(result);
-    } catch (err) {
-      return res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'تعذر تأكيد الحوالة لدى PalPay',
-      });
-    }
-  });
-
-  app.post('/api/palpay/check-status', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const { environment, palpayReference, currentStatus } = req.body ?? {};
-      const env = parsePalPayEnv(environment);
-      const validStatus: PalPayTxStatus = [
-        'Pending',
-        'Processing',
-        'Successful',
-        'Failed',
-        'Reversed',
-        'Unknown',
-      ].includes(currentStatus)
-        ? currentStatus
-        : 'Unknown';
-
-      const historyRes = await fetchPalPayHistoryOrStatement({ env, kind: 'HISTORY' });
-      const match = historyRes.records.find((r) => r.reference === String(palpayReference || '').trim());
-      const resolvedStatus: PalPayTxStatus = match ? match.status : validStatus;
-      const retryGate = canRetryPalPayTransfer(resolvedStatus);
-
-      return res.json({
-        ok: true,
-        environment: env,
-        palpayReference: String(palpayReference || ''),
-        resolvedStatus,
-        foundInProviderHistory: Boolean(match),
-        retryAllowed: retryGate.allowed,
-        retryReason: retryGate.reason,
-        sanitizedLog: historyRes.sanitizedLog,
-      });
-    } catch (err) {
-      return res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'تعذر التحقق من حالة المعاملة لدى PalPay',
-      });
-    }
-  });
-
-  app.post('/api/palpay/history', requireAdmin, async (req: AuthenticatedRequest, res) => {
-    try {
-      const env = parsePalPayEnv(req.body?.environment);
-      const kind = req.body?.kind === 'MINISTATEMENT' ? 'MINISTATEMENT' : 'HISTORY';
-      const accountNumber =
-        typeof req.body?.accountNumber === 'string' ? req.body.accountNumber.trim().slice(0, 64) : undefined;
-      const result = await fetchPalPayHistoryOrStatement({ env, kind, accountNumber });
-      return res.json(result);
-    } catch (err) {
-      return res.status(400).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'تعذر جلب سجل PalPay',
-      });
-    }
-  });
-
-  app.post('/api/palpay/reconcile', requireAdmin, async (req: AuthenticatedRequest, res) => {
-    try {
-      const env = parsePalPayEnv(req.body?.environment);
-      const txs = Array.isArray(req.body?.transactions) ? req.body.transactions : [];
-      const historyRes = await fetchPalPayHistoryOrStatement({ env, kind: 'HISTORY' });
-
-      const rows = txs.slice(0, 50).map((t: Record<string, unknown>) => {
-        const txId = String(t.txId || '');
-        const palpayReference = String(t.palpayReference || '');
-        const internalAmountMinor = Math.max(0, Math.trunc(Number(t.amountMinor || 0)));
-        const cur: Currency = t.currency === 'USD' || t.currency === 'JOD' ? t.currency : 'ILS';
-        const internalStatus: PalPayTxStatus = [
-          'Pending',
-          'Processing',
-          'Successful',
-          'Failed',
-          'Reversed',
-          'Unknown',
-        ].includes(String(t.status))
-          ? (String(t.status) as PalPayTxStatus)
-          : 'Unknown';
-
-        const recon = reconcilePalPayTransaction({
-          txId,
-          palpayReference,
-          internalAmountMinor,
-          internalStatus,
-          currency: cur,
-          providerRecords: historyRes.records,
+      if (authType === 'TWEETSMS_V1' || providerId === 'sms_tweetsms') {
+        const effectiveBase = normalizeTweetSmsBaseUrl(baseUrl || smsGatewayState.baseUrl);
+        const check = await checkTweetSmsAccount({ apiKey: vaulted.apiKey, baseUrl: effectiveBase });
+        return res.json({
+          ok: true,
+          connectionStatus: 'CONNECTED',
+          httpStatus: 200,
+          latencyMs: Date.now() - startedAt,
+          balance: check.balance ?? 0,
+          message: `تم التحقق بنجاح من حساب ${check.name || 'TweetSMS'} (الرصيد: ${check.balance ?? 0})`,
         });
-        return {
-          txId,
-          palpayReference,
-          environment: env,
-          internalAmountMinor,
-          currency: cur,
-          internalStatus,
-          ...recon,
-        };
-      });
+      }
 
-      return res.json({
-        ok: true,
-        environment: env,
-        source: historyRes.source,
-        checkedCount: rows.length,
-        rows,
-        sanitizedLog: historyRes.sanitizedLog,
-      });
+      assertValidExternalHttpsUrl(baseUrl);
+      const relEndpoint = String(body.apiEndpoint || meta?.apiEndpoint || '').trim();
+      const targetUrl = relEndpoint
+        ? `${baseUrl.replace(/\/+$/, '')}/${relEndpoint.replace(/^\/+/, '')}`
+        : baseUrl;
+      assertValidExternalHttpsUrl(targetUrl);
+
+      const headers: Record<string, string> = { Accept: 'application/json' };
+      if (authType === 'BEARER' && (vaulted.bearerToken || vaulted.apiKey)) {
+        headers.Authorization = `Bearer ${vaulted.bearerToken || vaulted.apiKey}`;
+      } else if (authType === 'BASIC') {
+        const user = String(body.accountName || meta?.accountName || '').trim();
+        const pass = vaulted.password || vaulted.apiKey || '';
+        headers.Authorization = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
+      } else if (vaulted.apiKey) {
+        headers['X-Api-Key'] = vaulted.apiKey;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        const probeMethod = body.httpMethod === 'POST' ? 'POST' : 'GET';
+        const probeRes = await fetch(targetUrl, {
+          method: probeMethod,
+          headers:
+            probeMethod === 'POST'
+              ? { ...headers, 'Content-Type': String(body.contentType || 'application/json') }
+              : headers,
+          ...(probeMethod === 'POST' ? { body: '{}' } : {}),
+          signal: controller.signal,
+        });
+        const latencyMs = Date.now() - startedAt;
+        if (probeRes.status === 401 || probeRes.status === 403) {
+          return res.status(400).json({
+            ok: false,
+            connectionStatus: 'ERROR',
+            httpStatus: probeRes.status,
+            latencyMs,
+            error: `فشل مصادقة مزود الرسائل (HTTP ${probeRes.status}) — راجع مفتاح API`,
+          });
+        }
+        const ok = probeRes.status >= 200 && probeRes.status < 500;
+        return res.status(ok ? 200 : 400).json({
+          ok,
+          connectionStatus: ok ? 'CONNECTED' : 'ERROR',
+          httpStatus: probeRes.status,
+          latencyMs,
+          message: ok
+            ? `الاتصال بالبوابة الخارجية سليم (HTTP ${probeRes.status})`
+            : `أعادت البوابة خطأ خادم (HTTP ${probeRes.status})`,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
     } catch (err) {
       return res.status(400).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'تعذر تنفيذ التسوية المالية مع PalPay',
+        connectionStatus: 'ERROR',
+        latencyMs: Date.now() - startedAt,
+        error: err instanceof Error ? err.message : 'تعذر اختبار الاتصال بمزود الرسائل',
       });
     }
   });
 
-  // ---------------------------------------------------------------------------
-  // 8. Unified Provider Readiness Guard & AL RUKN WALLET Partner API (/api/v1)
-  // ---------------------------------------------------------------------------
-  const partnerApiEngine = createRuknPartnerApiEngine();
-  app.use('/api/v1', partnerApiEngine.createPartnerPublicRouter());
-  app.use('/api/partner-api', partnerApiEngine.createAdminManagementRouter(requireAdmin));
+  app.post('/api/messaging/providers/:providerId/test-send', requireAdmin, async (req, res) => {
+    try {
+      const providerId = String(req.params.providerId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{2,80}$/.test(providerId)) {
+        return res.status(400).json({ ok: false, error: 'معرّف المزود غير صالح' });
+      }
+      const body = req.body ?? {};
+      const toPhoneRaw = String(body.toPhoneRaw || '').trim();
+      const message = sanitizePlainText(String(body.message || ''), 480);
+      if (!toPhoneRaw || !message) {
+        return res.status(400).json({ ok: false, error: 'رقم الجوال ونص الرسالة مطلوبان' });
+      }
+      const phoneE164 = normalizePhoneE164(toPhoneRaw, '+970');
+      const meta = readMessagingProvidersMeta()[providerId];
+      const baseUrl = String(body.baseUrl || meta?.baseUrl || '').trim();
+      const authType = String(body.authType || meta?.authType || 'API_KEY_HEADER');
+      const vaultEntryId = providerId === 'sms_tweetsms' ? 'sms_tweetsms' : `msg_${providerId}`;
+      const vaulted = getVaultSecretValues(vaultEntryId) || {};
+      if (providerId === 'sms_tweetsms' && !vaulted.apiKey && smsGatewayState.apiKey) {
+        vaulted.apiKey = smsGatewayState.apiKey;
+      }
 
-  app.get('/api/external-wallets/readiness', requireAuth, (_req, res) => {
-    const palpayVault = externalWalletVault.get(PALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(PALPAY_RAIL_ID);
-    const jawwalVault = externalWalletVault.get(JAWWALPAY_RAIL_ID) || hydrateExternalRailFromEnvOrRequest(JAWWALPAY_RAIL_ID);
+      if (!vaulted.apiKey && !vaulted.bearerToken && !vaulted.password) {
+        return res.status(400).json({
+          ok: false,
+          error: 'بيانات اعتماد المزود غير محفوظة في خزنة الأسرار بعد',
+        });
+      }
 
-    const palpay = validateProviderConfig('PALPAY', {
-      enabled: Boolean(palpayVault?.apiEndpoint || palpayVault?.apiKey),
-      baseUrl: palpayVault?.apiEndpoint || '',
-      apiKey: palpayVault?.apiKey || '',
-      userToken: palpayVault?.palpayUserToken || palpayVault?.apiKey || '',
-    });
-    const jawwalpay = validateProviderConfig('JAWWALPAY', {
-      enabled: Boolean(jawwalVault?.apiEndpoint || jawwalVault?.apiKey),
-      baseUrl: jawwalVault?.apiEndpoint || '',
-      apiKey: jawwalVault?.apiKey || '',
-      merchantId: jawwalVault?.merchantId || '',
-      mpayRootsToken: jawwalVault?.mpayRootsToken || '',
-    });
-    const ruknApi = {
-      provider: 'RUKN_WALLET',
-      ready: true,
-      state: 'READY',
-      missingFields: [] as string[],
-      reasonAr: 'واجهة شركاء AL RUKN WALLET API (/api/v1/*) مفعلة وجاهزة',
-    };
-    return res.json({
-      ok: true,
-      providers: {
-        PALPAY: palpay,
-        JAWWALPAY: jawwalpay,
-        RUKN_WALLET: ruknApi,
-      },
-      checkedAtIso: new Date().toISOString(),
-    });
+      if (authType === 'TWEETSMS_V1' || providerId === 'sms_tweetsms') {
+        const sent = await sendTweetSmsMessage(
+          {
+            apiKey: vaulted.apiKey,
+            sender: String(body.senderName || vaulted.sender || smsGatewayState.sender || '').trim() || undefined,
+            baseUrl: normalizeTweetSmsBaseUrl(baseUrl || smsGatewayState.baseUrl),
+          },
+          { toPhoneE164: phoneE164, message }
+        );
+        return res.json({
+          ok: true,
+          providerMessageId: sent.message_id ? String(sent.message_id) : undefined,
+          message: `تم إرسال الرسالة بنجاح عبر TweetSMS إلى ${maskPhone(phoneE164)}`,
+        });
+      }
+
+      assertValidExternalHttpsUrl(baseUrl);
+      const relEndpoint = String(body.apiEndpoint || meta?.apiEndpoint || '').trim();
+      const targetUrl = relEndpoint
+        ? `${baseUrl.replace(/\/+$/, '')}/${relEndpoint.replace(/^\/+/, '')}`
+        : baseUrl;
+      assertValidExternalHttpsUrl(targetUrl);
+
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'Content-Type': String(body.contentType || 'application/json'),
+      };
+      if (authType === 'BEARER' && (vaulted.bearerToken || vaulted.apiKey)) {
+        headers.Authorization = `Bearer ${vaulted.bearerToken || vaulted.apiKey}`;
+      } else if (authType === 'BASIC') {
+        const user = String(body.accountName || meta?.accountName || '').trim();
+        const pass = vaulted.password || vaulted.apiKey || '';
+        headers.Authorization = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
+      } else if (vaulted.apiKey) {
+        headers['X-Api-Key'] = vaulted.apiKey;
+      }
+
+      const payloadObj: Record<string, string> = {
+        to: phoneE164.replace(/^\+/, ''),
+        sender: String(body.senderName || vaulted.sender || 'RUKN').trim(),
+        message,
+      };
+      if (authType === 'API_KEY_QUERY' && vaulted.apiKey) {
+        payloadObj.api_key = vaulted.apiKey;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        const finalUrl =
+          body.httpMethod === 'GET'
+            ? `${targetUrl}?${new URLSearchParams(payloadObj).toString()}`
+            : targetUrl;
+        const dispatchRes = await fetch(finalUrl, {
+          method: body.httpMethod === 'GET' ? 'GET' : 'POST',
+          headers,
+          ...(body.httpMethod === 'GET'
+            ? {}
+            : {
+                body:
+                  headers['Content-Type'] === 'application/x-www-form-urlencoded'
+                    ? new URLSearchParams(payloadObj).toString()
+                    : JSON.stringify(payloadObj),
+              }),
+          signal: controller.signal,
+        });
+        if (!dispatchRes.ok) {
+          return res.status(400).json({
+            ok: false,
+            error: `رفض مزود الرسائل طلب الإرسال (HTTP ${dispatchRes.status})`,
+          });
+        }
+        return res.json({
+          ok: true,
+          message: `تم إرسال الرسالة التجريبية عبر ${providerId} إلى ${maskPhone(phoneE164)}`,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err) {
+      return res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'فشل إرسال الرسالة التجريبية',
+      });
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -3757,11 +2784,11 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`RUKN WALLET 2026 server listening on http://0.0.0.0:${PORT}`);
+    console.log(`NABD CASH V1 server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start RUKN server:', err);
+  console.error('Failed to start NABD CASH server:', err);
   process.exit(1);
 });

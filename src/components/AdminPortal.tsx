@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
+  BookOpen,
   Building2,
   CheckCircle2,
+  Code2,
   Download,
   FileSpreadsheet,
   Globe,
@@ -25,6 +28,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Store,
   Ticket,
   Unlock,
@@ -114,23 +118,49 @@ import { AdminFinancialLogPanel } from './AdminFinancialLogPanel';
 import { RuknConnectCenter } from './RuknConnectCenter';
 import { AdminSecurityMonitoringPanel } from './AdminSecurityMonitoringPanel';
 import { AdminReportsCenter } from './AdminReportsCenter';
-import { PalPayWalletModule } from './PalPayWalletModule';
 import { RuknPartnerApiConsole } from './RuknPartnerApiConsole';
+import { MessagingProvidersPanel } from './admin/MessagingProvidersPanel';
+import { AppReleasesConsole } from './admin/AppReleasesConsole';
+import { CitizensManagementPanel } from './admin/CitizensManagementPanel';
+import { FxAdminConsole } from './admin/FxAdminConsole';
+import { ProvidersHubPanel } from './admin/ProvidersHubPanel';
+import { PartnerDocsDownloadHub } from './admin/PartnerDocsDownloadHub';
+import { ExternalWalletProvidersPanel } from './admin/ExternalWalletProvidersPanel';
+import { UsdtTronAdminPanel } from './admin/UsdtTronAdminPanel';
+import { CorporateTreasuryPanel } from './admin/CorporateTreasuryPanel';
+import { CorporateUsdtDisbursementPanel } from './admin/CorporateUsdtDisbursementPanel';
+import { TronTreasuryLiveCard } from './admin/TronTreasuryLiveCard';
+import { InstantWithdrawalAdminPanel } from './admin/InstantWithdrawalAdminPanel';
+import { TronTreasuryExternalWithdrawalsPage } from './admin/TronTreasuryExternalWithdrawalsPage';
+import { FinancialApprovalsPanel } from './admin/FinancialApprovalsPanel';
+import { NabdAdminSuite } from './nabd/NabdAdminSuite';
 
 type AdminSection =
+  | 'nabd_cash_v1'
   | 'overview'
+  | 'dual_control_approvals'
   | 'kyc'
   | 'wallets_users'
   | 'recovery'
   | 'operations'
   | 'transactions_log'
   | 'corporate'
+  | 'corporate_treasury'
+  | 'usdt_disbursement'
+  | 'admin_usdt_topup'
   | 'aid'
   | 'merchants_agents'
+  | 'fx_engine'
+  | 'usdt_tron'
+  | 'tron_treasury_withdrawals'
   | 'sms_templates'
+  | 'messaging_providers'
+  | 'app_releases'
   | 'integrations'
+  | 'providers_hub'
+  | 'external_providers'
   | 'partner_api'
-  | 'palpay_integration'
+  | 'partner_docs'
   | 'reports'
   | 'security_monitoring'
   | 'audit_support';
@@ -139,10 +169,16 @@ interface AdminPortalProps {
   adminUid: string;
   adminEmail: string;
   adminRole: AdminRole;
+  onOpenDeveloperPortal?: () => void;
 }
 
-export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, adminRole }) => {
-  const [section, setSection] = useState<AdminSection>('overview');
+export const AdminPortal: React.FC<AdminPortalProps> = ({
+  adminUid,
+  adminEmail,
+  adminRole,
+  onOpenDeveloperPortal,
+}) => {
+  const [section, setSection] = useState<AdminSection>('nabd_cash_v1');
 
   // Collections
   const [customers, setCustomers] = useState<CustomerAccountDoc[]>([]);
@@ -158,6 +194,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
   const [palpayRail, setPalpayRail] = useState<ExternalWalletRailDoc | null>(null);
   const [jawwalRail, setJawwalRail] = useState<ExternalWalletRailDoc | null>(null);
   const [selectedExtRailId, setSelectedExtRailId] = useState<'rail_palpay' | 'rail_jawwalpay'>('rail_palpay');
+  const [focusedExtProviderCode, setFocusedExtProviderCode] = useState<string>('');
   const [externalTransfers, setExternalTransfers] = useState<ExternalTransferDoc[]>([]);
   const [tickets, setTickets] = useState<SupportTicketDoc[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogDoc[]>([]);
@@ -197,7 +234,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
   const [selectedPrivateProfile, setSelectedPrivateProfile] = useState<CustomerPrivateProfileDoc | null>(null);
 
   // Citizens & Wallets Directory + Limits/Freeze/Session Drawer
-  const [walletSearch, setWalletSearch] = useState('');
   const [inspectCust, setInspectCust] = useState<CustomerAccountDoc | null>(null);
   const [drawerDailyLimit, setDrawerDailyLimit] = useState('');
   const [drawerMonthlyLimit, setDrawerMonthlyLimit] = useState('');
@@ -676,9 +712,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
     const underReview = customers.filter((c) => ['PENDING', 'PHONE_VERIFIED', 'UNDER_REVIEW'].includes(c.kycStatus)).length;
     const suspended = customers.filter((c) => ['SUSPENDED', 'RESTRICTED'].includes(c.kycStatus)).length;
 
-    const totalsByCurrency: Record<Currency, number> = { ILS: 0, USD: 0, JOD: 0 };
+    const totalsByCurrency: Record<Currency, number> = { ILS: 0, USD: 0, JOD: 0, EGP: 0 };
     for (const w of wallets) {
-      totalsByCurrency[w.currency] += w.personalAvailableMinor + w.aidAvailableMinor + w.personalReservedMinor;
+      totalsByCurrency[w.currency] =
+        (totalsByCurrency[w.currency] || 0) +
+        w.personalAvailableMinor +
+        w.aidAvailableMinor +
+        w.personalReservedMinor;
     }
 
     const scopedTxs = transactions.filter((t) => {
@@ -1406,7 +1446,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
         authMode: extAuthMode,
         headerName: extHeaderName,
         feeMinor,
-        supportedCurrencies: ['ILS', 'USD', 'JOD'],
+        supportedCurrencies: ['ILS', 'USD', 'JOD', 'EGP'],
         apiKey: extApiKey,
         hmacSecret: extHmacSecret,
         merchantId: isJawwal ? extMerchantId : undefined,
@@ -1540,19 +1580,31 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
   };
 
   const navItems: Array<{ id: AdminSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'nabd_cash_v1', label: 'نبض كاش: الموردون والخدمات API', icon: Plug },
     { id: 'overview', label: 'المركز التنفيذي', icon: Activity },
+    { id: 'dual_control_approvals', label: 'الرقابة المزدوجة والاعتمادات المالية', icon: ShieldCheck },
     { id: 'kyc', label: 'توثيق الهوية KYC', icon: ShieldCheck },
     { id: 'wallets_users', label: 'المواطنون والمحافظ', icon: WalletIcon },
     { id: 'recovery', label: 'استعادة الحسابات', icon: KeyRound },
     { id: 'operations', label: 'التحكم والرقابة المزدوجة', icon: Power },
     { id: 'transactions_log', label: 'سجل الحركات المالية', icon: FileSpreadsheet },
+    { id: 'corporate_treasury', label: 'الخزينة المؤسسية والمحاسبة', icon: Landmark },
+    { id: 'usdt_disbursement', label: 'صرف USDT للمستفيدين', icon: Send },
+    { id: 'admin_usdt_topup', label: 'إدارة أرصدة USDT Top Up', icon: WalletIcon },
     { id: 'corporate', label: 'حساب الشركة والصرف', icon: Landmark },
     { id: 'aid', label: 'المساعدات والتمويل', icon: HandHeart },
     { id: 'merchants_agents', label: 'التجار والوكلاء', icon: Store },
+    { id: 'fx_engine', label: 'محرك الصرف 12 زوجاً', icon: ArrowLeftRight },
+    { id: 'usdt_tron', label: 'إدارة USDT وTRON', icon: ShieldCheck },
+    { id: 'tron_treasury_withdrawals', label: 'TRON TREASURY والسحب الخارجي', icon: WalletIcon },
     { id: 'sms_templates', label: 'إدارة قوالب الرسائل', icon: MessageSquare },
+    { id: 'messaging_providers', label: 'إدارة مزودي الرسائل SMS', icon: Send },
+    { id: 'app_releases', label: 'إصدارات التطبيق و APK', icon: Smartphone },
     { id: 'integrations', label: 'RUKN CONNECT للتكاملات', icon: Plug },
+    { id: 'providers_hub', label: 'دليل المزودين وخزنة الأسرار', icon: Globe },
+    { id: 'external_providers', label: 'الربط مع مزودات أخرى', icon: Plus },
     { id: 'partner_api', label: 'إدارة API والتكاملات', icon: KeyRound },
-    { id: 'palpay_integration', label: 'PalPay Wallet Integration', icon: WalletIcon },
+    { id: 'partner_docs', label: 'وثائق الشركاء PDF و OpenAPI', icon: BookOpen },
     { id: 'reports', label: 'مركز التقارير والتسويات', icon: Scale },
     { id: 'security_monitoring', label: 'الأمان والنسخ والمراقبة', icon: ShieldAlert },
     { id: 'audit_support', label: 'التدقيق والدعم والصلاحيات', icon: Layers },
@@ -1568,6 +1620,51 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
             <div className="text-base font-bold truncate">{adminEmail}</div>
             <div className="text-xs text-slate-300 mt-1">
               الدور: {ROLE_PERMISSIONS[adminRole].labelAr} ({adminRole})
+            </div>
+            <div className="mt-4 space-y-2">
+              {onOpenDeveloperPortal && (
+                <button
+                  type="button"
+                  onClick={onOpenDeveloperPortal}
+                  className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#C6A66B] text-[#091321] text-xs font-extrabold hover:opacity-95 transition-opacity cursor-pointer"
+                >
+                  <Code2 className="w-4 h-4 shrink-0" />
+                  <span>بوابة المطورين والـ API</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setFocusedExtProviderCode('MERSAL');
+                  setSection('external_providers');
+                }}
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                <WalletIcon className="w-4 h-4 shrink-0 text-emerald-300" />
+                <span>محفظة مِرسال (MERSAL)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFocusedExtProviderCode('LEADERSMS');
+                  setSection('external_providers');
+                }}
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                <Plug className="w-4 h-4 shrink-0 text-sky-300" />
+                <span>بوابة الدفع LeaderSMS</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFocusedExtProviderCode('');
+                  setSection('external_providers');
+                }}
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-[#C6A66B]/40 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0 text-[#C6A66B]" />
+                <span>الربط مع مزودات أخرى</span>
+              </button>
             </div>
           </div>
 
@@ -1610,13 +1707,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
             </div>
           )}
 
+          {section === 'nabd_cash_v1' && <NabdAdminSuite />}
+
           {/* 1. OVERVIEW */}
           {section === 'overview' && (
             <div className="space-y-6 animate-rukn-enter">
               {/* Overview Filters & Mode Bar */}
               <div className="bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs font-bold text-[#172C46] dark:text-white">
-                  ملخص الأداء التنفيذي الفوري (RUKN WALLET 2026)
+                <div className="text-xs font-bold text-[#0F2942] dark:text-white">
+                  ملخص الأداء التنفيذي الفوري (NABD CASH – نبض كاش)
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs">
                   <select
@@ -1628,6 +1727,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
                     <option value="ILS">ILS</option>
                     <option value="USD">USD</option>
                     <option value="JOD">JOD</option>
+                    <option value="EGP">EGP</option>
                   </select>
                   <select
                     value={ovStatus}
@@ -1665,7 +1765,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
                   { label: 'إجمالي المواطنين', val: String(kpis.totalCustomers) },
                   { label: 'المحافظ النشطة', val: String(kpis.activeWallets) },
                   { label: 'إجمالي أرصدة ILS', val: formatMinorUnits(kpis.totalsByCurrency.ILS, 'ILS') },
-                  { label: 'أرصدة USD / JOD', val: `${formatMinorUnits(kpis.totalsByCurrency.USD, 'USD')} · ${formatMinorUnits(kpis.totalsByCurrency.JOD, 'JOD')}` },
+                  { label: 'أرصدة USD / JOD / EGP', val: `${formatMinorUnits(kpis.totalsByCurrency.USD, 'USD')} · ${formatMinorUnits(kpis.totalsByCurrency.JOD, 'JOD')} · ${formatMinorUnits(kpis.totalsByCurrency.EGP, 'EGP')}` },
                   { label: 'حجم الحركات (ILS)', val: formatMinorUnits(kpis.totalVolumeIls, 'ILS') },
                   { label: 'عدد الحركات المفلترة', val: String(kpis.totalTxCount) },
                   { label: 'إجمالي الإيداعات (ILS)', val: formatMinorUnits(kpis.depositsIls, 'ILS') },
@@ -1773,12 +1873,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
                   {(() => {
                     const usdRate = sysConfig.fxUsdToIls ?? 3.65;
                     const jodRate = sysConfig.fxJodToIls ?? 5.15;
+                    const egpRate = sysConfig.fxEgpToIls ?? 0.072;
                     const equiv = {
                       ILS: kpis.totalsByCurrency.ILS / 100,
                       USD: (kpis.totalsByCurrency.USD / 100) * usdRate,
                       JOD: (kpis.totalsByCurrency.JOD / 1000) * jodRate,
+                      EGP: (kpis.totalsByCurrency.EGP / 100) * egpRate,
                     };
-                    const maxVal = Math.max(1, equiv.ILS, equiv.USD, equiv.JOD);
+                    const maxVal = Math.max(1, equiv.ILS, equiv.USD, equiv.JOD, equiv.EGP);
                     const bars: Array<{ cur: Currency; label: string; raw: string; pct: number; color: string }> = [
                       {
                         cur: 'ILS',
@@ -1800,6 +1902,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
                         raw: formatMinorUnits(kpis.totalsByCurrency.JOD, 'JOD'),
                         pct: Math.round((equiv.JOD / maxVal) * 100),
                         color: '#0F766E',
+                      },
+                      {
+                        cur: 'EGP',
+                        label: 'جنيه مصري (EGP)',
+                        raw: formatMinorUnits(kpis.totalsByCurrency.EGP, 'EGP'),
+                        pct: Math.round((equiv.EGP / maxVal) * 100),
+                        color: '#1D4ED8',
                       },
                     ];
                     return (
@@ -1855,157 +1964,37 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
 
           {/* 2B. CITIZENS & WALLETS DIRECTORY */}
           {section === 'wallets_users' && (
-            <div className="bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-6 space-y-5 animate-rukn-enter">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-bold text-[#172C46] dark:text-white">
-                    إدارة المواطنين والمحافظ متعددة العملات ({customers.length})
-                  </h2>
-                  <p className="text-xs text-[#172C46]/65 dark:text-slate-400">
-                    متابعة أرصدة ILS / USD / JOD وتجميد أو إعادة تفعيل المحافظ ضمن ضوابط الصلاحيات.
-                  </p>
-                </div>
-                <div className="relative w-full md:w-72">
-                  <Search className="w-3.5 h-3.5 text-[#172C46]/45 dark:text-slate-400 absolute top-1/2 -translate-y-1/2 right-3" />
-                  <input
-                    value={walletSearch}
-                    onChange={(e) => setWalletSearch(e.target.value)}
-                    placeholder="بحث بالاسم، رقم الحساب، المحفظة..."
-                    className="w-full pr-9 pl-3 py-2 rounded-xl border border-[#172C46]/15 dark:border-white/15 bg-[#F8F7F3] dark:bg-[#0B1523] text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {customers
-                  .filter((c) => {
-                    const q = walletSearch.trim().toLowerCase();
-                    if (!q) return true;
-                    return (
-                      c.displayName.toLowerCase().includes(q) ||
-                      c.accountNumber.toLowerCase().includes(q) ||
-                      c.walletNumber.toLowerCase().includes(q) ||
-                      c.username.toLowerCase().includes(q)
-                    );
-                  })
-                  .map((cust) => {
-                    const custWallets = wallets.filter((w) => w.uid === cust.uid);
-                    const relatedKyc = kycCases.find((k) => k.uid === cust.uid);
-                    return (
-                      <div
-                        key={cust.uid}
-                        className="p-4 rounded-2xl border border-[#172C46]/10 dark:border-white/10 bg-[#F8F7F3]/60 dark:bg-[#0B1523]/60 space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <div className="font-bold text-sm text-[#172C46] dark:text-white">{cust.displayName}</div>
-                            <div className="text-xs font-mono-tabular text-[#172C46]/65 dark:text-slate-400">
-                              {cust.accountNumber} · {cust.walletNumber} · @{cust.username} · KYC: {cust.kycStatus}
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setInspectCust(cust);
-                                setDrawerDailyLimit(
-                                  typeof cust.dailyTransferLimitMinor === 'number'
-                                    ? (cust.dailyTransferLimitMinor / 100).toFixed(2)
-                                    : ''
-                                );
-                                setDrawerMonthlyLimit(
-                                  typeof cust.monthlyTransferLimitMinor === 'number'
-                                    ? (cust.monthlyTransferLimitMinor / 100).toFixed(2)
-                                    : ''
-                                );
-                                setDrawerFreezeReason(cust.frozenReason || 'إجراء رقابي من الإدارة');
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-[#172C46] text-white text-xs font-semibold"
-                            >
-                              إدارة الحدود والتجميد
-                            </button>
-                            {relatedKyc && (
-                              <button
-                                onClick={() => {
-                                  handleSelectKycCase(relatedKyc);
-                                  setSection('kyc');
-                                }}
-                                className="px-3 py-1.5 rounded-lg border border-[#C6A66B]/50 text-xs font-semibold hover:bg-[#C6A66B]/10"
-                              >
-                                مراجعة ملف الهوية والصور
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                          {(['ILS', 'USD', 'JOD'] as Currency[]).map((cur) => {
-                            const w = custWallets.find((x) => x.currency === cur);
-                            if (!w) return null;
-                            const isFrozen = w.status !== 'ACTIVE';
-                            return (
-                              <div
-                                key={w.walletId}
-                                className="p-3 rounded-xl bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 text-xs flex items-center justify-between gap-2"
-                              >
-                                <div>
-                                  <div className="font-mono-tabular font-bold text-[#C6A66B]">
-                                    {cur} · {w.status}
-                                  </div>
-                                  <div className="font-mono-tabular font-bold text-sm mt-0.5">
-                                    {formatMinorUnits(w.personalAvailableMinor + w.aidAvailableMinor, cur)}
-                                  </div>
-                                </div>
-                                {perms.canControlOperations && (
-                                  <button
-                                    onClick={async () => {
-                                      setBusy(true);
-                                      try {
-                                        await adminToggleWalletStatus({
-                                          walletId: w.walletId,
-                                          targetUid: cust.uid,
-                                          newStatus: isFrozen ? 'ACTIVE' : 'FROZEN',
-                                          adminUid,
-                                          adminEmail,
-                                          adminRole,
-                                          reason: isFrozen ? 'إعادة تفعيل المحفظة من الإدارة' : 'تجميد احترازي من الإدارة',
-                                        });
-                                        setNotice({
-                                          ok: true,
-                                          msg: `تم ${isFrozen ? 'تفعيل' : 'تجميد'} محفظة ${cur} للعميل ${cust.displayName}`,
-                                        });
-                                      } catch (err) {
-                                        setNotice({
-                                          ok: false,
-                                          msg: err instanceof Error ? err.message : 'تعذر تعديل حالة المحفظة',
-                                        });
-                                      } finally {
-                                        setBusy(false);
-                                      }
-                                    }}
-                                    disabled={busy}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold ${
-                                      isFrozen
-                                        ? 'bg-emerald-600 text-white'
-                                        : 'border border-red-500/30 text-red-600 hover:bg-red-500/10'
-                                    }`}
-                                  >
-                                    {isFrozen ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                                    {isFrozen ? 'تفعيل' : 'تجميد'}
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                {customers.length === 0 && (
-                  <p className="text-sm text-center py-8 text-[#172C46]/60">لا يوجد مواطنون مسجلون حالياً.</p>
-                )}
-              </div>
-            </div>
+            <CitizensManagementPanel
+              adminUid={adminUid}
+              adminEmail={adminEmail}
+              adminRole={adminRole}
+              canControlOperations={perms.canControlOperations}
+              customers={customers}
+              wallets={wallets}
+              kycCases={kycCases}
+              transactions={transactions}
+              withdrawals={withdrawals}
+              userSessions={userSessions}
+              onInspectLimitsDrawer={(cust) => {
+                setInspectCust(cust);
+                setDrawerDailyLimit(
+                  typeof cust.dailyTransferLimitMinor === 'number'
+                    ? (cust.dailyTransferLimitMinor / 100).toFixed(2)
+                    : ''
+                );
+                setDrawerMonthlyLimit(
+                  typeof cust.monthlyTransferLimitMinor === 'number'
+                    ? (cust.monthlyTransferLimitMinor / 100).toFixed(2)
+                    : ''
+                );
+                setDrawerFreezeReason(cust.frozenReason || 'إجراء رقابي من الإدارة');
+              }}
+              onOpenKycCase={(kycCase) => {
+                handleSelectKycCase(kycCase);
+                setSection('kyc');
+              }}
+              onNotice={setNotice}
+            />
           )}
 
           {/* 3. CUSTOMER ACCESS RECOVERY CENTER */}
@@ -2438,6 +2427,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
                     <option value="ILS">ILS</option>
                     <option value="USD">USD</option>
                     <option value="JOD">JOD</option>
+                    <option value="EGP">EGP</option>
                   </select>
                   <input
                     value={disbAmount}
@@ -4037,16 +4027,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
             />
           )}
 
-          {/* 8b. DEDICATED PALPAY WALLET INTEGRATION MODULE */}
-          {section === 'palpay_integration' && (
-            <PalPayWalletModule
-              adminUid={adminUid}
-              adminEmail={adminEmail}
-              wallets={wallets}
-              onNotice={setNotice}
-            />
-          )}
-
           {/* 8c. AL RUKN WALLET PARTNER API MANAGEMENT CONSOLE */}
           {section === 'partner_api' && (
             <RuknPartnerApiConsole
@@ -4227,6 +4207,86 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ adminUid, adminEmail, 
               templateAuditLogs={smsTemplateAuditLogs}
               onNotice={setNotice}
             />
+          )}
+
+          {section === 'messaging_providers' && (
+            <MessagingProvidersPanel
+              adminUid={adminUid}
+              adminEmail={adminEmail}
+              onNotice={setNotice}
+            />
+          )}
+
+          {section === 'app_releases' && (
+            <AppReleasesConsole
+              adminUid={adminUid}
+              adminEmail={adminEmail}
+              sysConfig={sysConfig}
+              onNotice={setNotice}
+            />
+          )}
+
+          {section === 'fx_engine' && (
+            <FxAdminConsole
+              adminEmail={adminEmail}
+              sysConfig={sysConfig}
+              onNotice={setNotice}
+            />
+          )}
+
+          {section === 'providers_hub' && (
+            <ProvidersHubPanel onNotice={setNotice} />
+          )}
+
+          {section === 'external_providers' && (
+            <ExternalWalletProvidersPanel
+              adminRole={adminRole}
+              initialSelectedCode={focusedExtProviderCode}
+              onNotice={setNotice}
+            />
+          )}
+
+          {section === 'corporate_treasury' && (
+            <CorporateTreasuryPanel
+              onNotice={(msg, tone) => setNotice({ ok: tone !== 'err', msg })}
+              onOpenUsdtCustody={() => setSection('usdt_tron')}
+            />
+          )}
+
+          {section === 'usdt_disbursement' && (
+            <CorporateUsdtDisbursementPanel
+              defaultMode="disbursement"
+              onNotice={(msg, tone) => setNotice({ ok: tone !== 'err', msg })}
+              onOpenTreasury={() => setSection('corporate_treasury')}
+            />
+          )}
+
+          {section === 'admin_usdt_topup' && (
+            <CorporateUsdtDisbursementPanel
+              defaultMode="direct_topup"
+              onNotice={(msg, tone) => setNotice({ ok: tone !== 'err', msg })}
+              onOpenTreasury={() => setSection('corporate_treasury')}
+            />
+          )}
+
+          {section === 'usdt_tron' && (
+            <div className="space-y-5">
+              <TronTreasuryLiveCard />
+              <InstantWithdrawalAdminPanel />
+              <UsdtTronAdminPanel onNotice={setNotice} />
+            </div>
+          )}
+
+          {section === 'tron_treasury_withdrawals' && (
+            <TronTreasuryExternalWithdrawalsPage />
+          )}
+
+          {section === 'dual_control_approvals' && (
+            <FinancialApprovalsPanel onNotice={setNotice} />
+          )}
+
+          {section === 'partner_docs' && (
+            <PartnerDocsDownloadHub onOpenDeveloperPortal={onOpenDeveloperPortal} />
           )}
         </main>
       </div>

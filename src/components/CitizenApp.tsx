@@ -19,6 +19,7 @@ import {
   Globe,
   GraduationCap,
   HelpCircle,
+  Landmark,
   Loader2,
   Lock,
   LogOut,
@@ -43,6 +44,15 @@ import {
 } from 'lucide-react';
 import { MobileBottomNav } from './ui/RuknDesignSystem';
 import { TransferAnalytics30DayPanel } from './TransferAnalytics30DayPanel';
+import { QrCameraScannerModal } from './QrCameraScannerModal';
+import { FxExchangePanel } from './FxExchangePanel';
+import { DigitalCardsDepositsPanel } from './DigitalCardsDepositsPanel';
+import { UsdtWalletPanel } from './UsdtWalletPanel';
+import { CitizenAssistanceCard } from './CitizenAssistanceCard';
+import { ExternalWalletTransfersPage } from './ExternalWalletTransfersPage';
+import { BiometricConfirmGate, BiometricSecurityManager } from './BiometricAuthControls';
+import { hasLocalBiometricHint, listBiometricDevices, verifyWithBiometricDevice } from '../lib/biometricService';
+import type { ParsedQrPayload } from '../lib/qrPayload';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import {
   collection,
@@ -58,8 +68,9 @@ import {
 import { OperationType, db, getAuthHeaders, handleFirestoreError } from '../lib/firebase';
 import { parseOptionalApiJson } from '../lib/httpClient';
 import {
+  CURRENCY_METADATA,
   Currency,
-  calculateFxQuote,
+  SUPPORTED_CURRENCIES,
   calculateTransferFee,
   formatMinorUnits,
   mapTxStatusToDisplay,
@@ -74,7 +85,6 @@ import {
 } from '../lib/receiptPdf';
 import { QrMatrixSvg, RuknDigitalCard } from './QrMatrix';
 import { TransactionSuccessModal } from './TransactionSuccessModal';
-import { validatePalPayMobileNumber, type PalPayBeneficiaryDoc } from '../lib/palpayService';
 import {
   AidAllocationDoc,
   AidProgramDoc,
@@ -103,10 +113,10 @@ import {
   createPaymentRequest,
   declineOrCancelPaymentRequest,
   dispatchOfficialSmsAndSyncOutbox,
+  ensureCitizenFourCurrencyWallets,
   executeAtomicP2PTransfer,
   executeCitizenBillPayment,
   executeDirectExternalApiTransfer,
-  executeFxConversion,
   exportTransactionsCsv,
   fetchCitizenKycMedia,
   fetchConfirmedTransactionForReceipt,
@@ -126,6 +136,7 @@ import {
   verifyExternalWalletRecipientViaApi,
 } from '../lib/ruknService';
 import { extractExternalApiErrorDetails } from '../lib/httpClient';
+import { NabdCitizenHub } from './nabd/NabdCitizenHub';
 
 interface ExternalApiErrorLogEntry {
   id: string;
@@ -145,10 +156,14 @@ interface ExternalApiErrorLogEntry {
 }
 
 type CitizenTab =
+  | 'nabd_hub'
   | 'overview'
+  | 'usdt'
   | 'transfer'
+  | 'external_transfers'
   | 'billpay'
   | 'fx'
+  | 'cards_deposits'
   | 'requests'
   | 'withdraw'
   | 'merchants'
@@ -166,7 +181,7 @@ interface CitizenAppProps {
 
 export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lang }) => {
   const isOnline = useOnlineStatus();
-  const [activeTab, setActiveTab] = useState<CitizenTab>('overview');
+  const [activeTab, setActiveTab] = useState<CitizenTab>('nabd_hub');
   const [selectedCurrency, setSelectedCurrency] = useState<Currency>(account.preferredCurrency || 'ILS');
   const [hideBalances, setHideBalances] = useState(false);
 
@@ -190,7 +205,6 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
   const [incomingRequests, setIncomingRequests] = useState<PaymentRequestDoc[]>([]);
   const [palpayRail, setPalpayRail] = useState<ExternalWalletRailDoc | null>(null);
   const [jawwalRail, setJawwalRail] = useState<ExternalWalletRailDoc | null>(null);
-  const [palpaySavedBeneficiaries, setPalpaySavedBeneficiaries] = useState<PalPayBeneficiaryDoc[]>([]);
   const [selectedExtRailId, setSelectedExtRailId] = useState<'rail_palpay' | 'rail_jawwalpay'>('rail_palpay');
   const [externalTransfers, setExternalTransfers] = useState<ExternalTransferDoc[]>([]);
   const [savedReceipts, setSavedReceipts] = useState<SavedReceiptDoc[]>([]);
@@ -262,11 +276,12 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
     timestampIso?: string;
   } | null>(null);
 
-  // Multi-Currency FX state
-  const [fxFrom, setFxFrom] = useState<Currency>('USD');
-  const [fxTo, setFxTo] = useState<Currency>('ILS');
-  const [fxAmount, setFxAmount] = useState('');
-  const [fxNotice, setFxNotice] = useState<{ ok: boolean; msg: string } | null>(null);
+  // Biometrics & QR Camera Scanner
+  const [qrScanContext, setQrScanContext] = useState<'TRANSFER' | 'MERCHANT' | 'PAYMENT_REQUEST' | null>(null);
+  const [biometricDevicesCount, setBiometricDevicesCount] = useState(0);
+  const [txAuthPin, setTxAuthPin] = useState('');
+  const [txBiometricToken, setTxBiometricToken] = useState<string | null>(null);
+  const [bioUnlockBusy, setBioUnlockBusy] = useState(false);
 
   // Electronic Payment Requests state
   const [reqTitle, setReqTitle] = useState('');
@@ -510,19 +525,6 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'palpay_beneficiaries'), where('ownerUid', '==', uid), limit(15)),
-        (snap) =>
-          setPalpaySavedBeneficiaries(
-            snap.docs
-              .map((d) => d.data() as PalPayBeneficiaryDoc)
-              .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0))
-          ),
-        () => {}
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
         collection(db, 'users', uid, 'saved_receipts'),
         (snap) =>
           setSavedReceipts(
@@ -569,6 +571,10 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
       .then((r) => setDeviceSessions(r.sessions))
       .catch(() => {});
 
+    listBiometricDevices()
+      .then((creds) => setBiometricDevicesCount(creds.length))
+      .catch(() => {});
+
     fetchExternalVaultStatus()
       .then((vs) => {
         if (vs.acceptanceConfig?.configured) {
@@ -582,6 +588,20 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
 
     return () => unsubs.forEach((u) => u());
   }, [uid, email]);
+
+  // Auto-create {uid}_EGP (and any missing currency wallet) on demand for existing citizens
+  const egpProvisionRef = useRef(false);
+  useEffect(() => {
+    if (egpProvisionRef.current || wallets.length === 0) return;
+    if (!wallets.some((w) => w.currency === 'EGP')) {
+      egpProvisionRef.current = true;
+      void ensureCitizenFourCurrencyWallets({
+        uid,
+        accountNumber: account.accountNumber,
+        walletNumber: account.walletNumber,
+      }).catch(() => undefined);
+    }
+  }, [wallets, uid, account.accountNumber, account.walletNumber]);
 
   const activeWallet = useMemo(() => {
     return wallets.find((w) => w.currency === selectedCurrency);
@@ -697,23 +717,6 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
     }
   }, [extAmount, selectedCurrency]);
 
-  const fxQuote = useMemo(() => {
-    if (!fxAmount.trim()) return null;
-    try {
-      const minor = toMinorUnits(fxAmount, fxFrom);
-      return calculateFxQuote({
-        amountMinor: minor,
-        fromCurrency: fxFrom,
-        toCurrency: fxTo,
-        usdToIls: sysConfig.fxUsdToIls ?? 3.65,
-        jodToIls: sysConfig.fxJodToIls ?? 5.15,
-        spreadBps: sysConfig.fxSpreadBps ?? 50,
-      });
-    } catch {
-      return null;
-    }
-  }, [fxAmount, fxFrom, fxTo, sysConfig.fxUsdToIls, sysConfig.fxJodToIls, sysConfig.fxSpreadBps]);
-
   const allPaymentRequests = useMemo(() => {
     const map = new Map<string, PaymentRequestDoc>();
     [...issuedRequests, ...incomingRequests].forEach((r) => map.set(r.reqId, r));
@@ -763,12 +766,14 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
     }
   };
 
-  const handleLookupRecipient = async () => {
+  const handleLookupRecipient = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? recipientQuery).trim();
     setTransferStatus(null);
     setRecipientResult(null);
+    if (!q) return;
     setBusy(true);
     try {
-      const res = await lookupTransferRecipient(recipientQuery);
+      const res = await lookupTransferRecipient(q);
       if (!res) {
         setTransferStatus({ ok: false, msg: 'لم يتم العثور على مستفيد موثق بهذه البيانات' });
       } else if (res.uid === uid) {
@@ -781,6 +786,47 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleQrScanned = (parsed: ParsedQrPayload) => {
+    if (parsed.currency && SUPPORTED_CURRENCIES.includes(parsed.currency)) {
+      setSelectedCurrency(parsed.currency);
+    }
+
+    if (parsed.kind === 'RUKN_MERCHANT' && parsed.merchantCode) {
+      const match = merchants.find((m) => m.merchantCode.toUpperCase() === parsed.merchantCode?.toUpperCase());
+      if (match) setSelectedMerchantId(match.merchantId);
+      if (parsed.amount) setMerchantAmount(parsed.amount);
+      setActiveTab('merchants');
+      setMerchantNotice({
+        ok: true,
+        msg: `تم مسح رمز التاجر ${match ? match.name : parsed.merchantCode} بنجاح`,
+      });
+      return;
+    }
+
+    if (parsed.kind === 'RUKN_PAYMENT_REQUEST' && parsed.paymentRequestRef) {
+      setReqLookupCode(parsed.paymentRequestRef);
+      setActiveTab('requests');
+      void lookupPaymentRequestByCode(parsed.paymentRequestRef)
+        .then((found) => {
+          if (found) setReqFound(found);
+        })
+        .catch(() => undefined);
+      return;
+    }
+
+    const q = parsed.accountNumber || parsed.walletNumber || parsed.phoneOrIdentifier || parsed.raw;
+    if (qrScanContext === 'MERCHANT') {
+      setMerchantNotice({ ok: false, msg: `الرمز الممسوح (${q}) ليس رمز تاجر معتمداً.` });
+      return;
+    }
+    setRecipientQuery(q);
+    if (parsed.amount) setTransferAmount(parsed.amount);
+    if (parsed.note) setTransferNote(parsed.note);
+    setTransferMode('INTERNAL');
+    setActiveTab('transfer');
+    void handleLookupRecipient(q);
   };
 
   const openConfirmedSuccessModal = async (params: {
@@ -940,14 +986,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
   const handleVerifyExternalRecipient = async () => {
     if (!activeExtRail) return;
     const rawId = extRecipientId.trim();
-    if (activeExtRail.railId === 'rail_palpay' && !/^PPY-/i.test(rawId)) {
-      const check = validatePalPayMobileNumber(rawId);
-      if (!check.valid) {
-        resetExtRecipientVerification();
-        setExtStatus({ ok: false, msg: check.error || 'يرجى مراجعة رقم الهاتف' });
-        return;
-      }
-    } else if (!rawId) {
+    if (!rawId || rawId.length < 3) {
       resetExtRecipientVerification();
       setExtStatus({ ok: false, msg: 'يرجى مراجعة رقم الهاتف' });
       return;
@@ -1194,45 +1233,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
     }
   };
 
-  const handleExecuteFx = async () => {
-    if (txSubmitLockRef.current || busy || !fxQuote?.allowed) return;
-    txSubmitLockRef.current = true;
-    setBusy(true);
-    setFxNotice(null);
-    const fromSnapshot = fxFrom;
-    const toSnapshot = fxTo;
-    try {
-      const minor = toMinorUnits(fxAmount, fromSnapshot);
-      const res = await executeFxConversion({
-        uid,
-        customerName: account.displayName,
-        fromCurrency: fromSnapshot,
-        toCurrency: toSnapshot,
-        amountMinor: minor,
-        usdToIls: sysConfig.fxUsdToIls ?? 3.65,
-        jodToIls: sysConfig.fxJodToIls ?? 5.15,
-        spreadBps: sysConfig.fxSpreadBps ?? 50,
-      });
-      setFxNotice({
-        ok: true,
-        msg: `تم تحويل العملة بنجاح وإضافة ${formatMinorUnits(res.creditMinor, toSnapshot)} · مرجع ${res.referenceNumber}`,
-      });
-      setFxAmount('');
-
-      await openConfirmedSuccessModal({
-        txId: res.txId,
-        beneficiaryAccountRaw: account.walletNumber,
-        beneficiaryNameFallback: `${account.displayName} (${toSnapshot})`,
-        channelLabel: `صرف عملات فوري (${fromSnapshot} ← ${toSnapshot})`,
-        sourceCurrency: fromSnapshot,
-      });
-    } catch (err) {
-      setFxNotice({ ok: false, msg: err instanceof Error ? err.message : 'فشل صرف العملة' });
-    } finally {
-      txSubmitLockRef.current = false;
-      setBusy(false);
-    }
-  };
+      // Keep clean separation for FX module handled via FxExchangePanel
 
   const handleCreatePaymentRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1631,8 +1632,32 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
           onClick={handleUnlockPin}
           className="w-full py-2.5 rounded-xl bg-[#172C46] text-white text-sm font-semibold hover:bg-[#1f3b5c]"
         >
-          فتح المحفظة
+          فتح المحفظة برمز PIN
         </button>
+        {(biometricDevicesCount > 0 || hasLocalBiometricHint(uid)) && (
+          <button
+            type="button"
+            disabled={bioUnlockBusy}
+            onClick={async () => {
+              setBioUnlockBusy(true);
+              setPinError('');
+              try {
+                const res = await verifyWithBiometricDevice({ purpose: 'LOGIN' });
+                if (res.verified) {
+                  setPinLocked(false);
+                  setPinAttemptInput('');
+                }
+              } catch (err) {
+                setPinError(err instanceof Error ? err.message : 'تعذر التحقق البيومتري — استخدم رمز PIN');
+              } finally {
+                setBioUnlockBusy(false);
+              }
+            }}
+            className="w-full mt-2.5 py-2.5 rounded-xl bg-[#C6A66B] text-[#172C46] text-sm font-bold hover:bg-[#b59457] disabled:opacity-50"
+          >
+            {bioUnlockBusy ? 'جاري التحقق من البصمة / FaceID...' : 'فتح المحفظة بالبصمة / FaceID'}
+          </button>
+        )}
       </div>
     );
   }
@@ -1661,10 +1686,13 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#172C46]/10 dark:border-white/10 pb-4">
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {[
-            { id: 'overview', label: lang === 'ar' ? 'الرئيسية' : 'Overview', icon: WalletIcon },
-            { id: 'transfer', label: lang === 'ar' ? 'التحويل والمحافظ' : 'Transfer & Wallets', icon: Send },
+            { id: 'nabd_hub', label: lang === 'ar' ? 'نبض كاش والخدمات' : 'NABD Hub', icon: Zap },
+            { id: 'overview', label: lang === 'ar' ? 'المحفظة والأرصدة' : 'Wallets', icon: WalletIcon },
+            { id: 'usdt', label: lang === 'ar' ? 'محفظة USDT (TRC20)' : 'USDT (TRC20)', icon: Globe },
+            { id: 'transfer', label: lang === 'ar' ? 'تحويل داخلي' : 'Transfer', icon: Send },
             { id: 'billpay', label: lang === 'ar' ? 'دفع الفواتير' : 'Bill Pay', icon: Zap },
             { id: 'fx', label: lang === 'ar' ? 'صرف العملات FX' : 'FX Exchange', icon: ArrowLeftRight },
+            { id: 'cards_deposits', label: lang === 'ar' ? 'الإيداعات والبطاقات' : 'Deposits & Cards', icon: CreditCard },
             { id: 'requests', label: lang === 'ar' ? 'طلبات الدفع QR' : 'Requests', icon: Receipt },
             { id: 'withdraw', label: lang === 'ar' ? 'السحب النقدي' : 'Cash Out', icon: Banknote },
             { id: 'merchants', label: lang === 'ar' ? 'التجار والمدفوعات' : 'Merchants', icon: Store },
@@ -1675,7 +1703,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
               icon: Bell,
             },
             { id: 'support', label: lang === 'ar' ? 'الدعم والرسائل' : 'Support', icon: HelpCircle },
-            { id: 'security', label: lang === 'ar' ? 'الأمان والـ KYC' : 'Security & KYC', icon: Lock },
+            { id: 'security', label: lang === 'ar' ? 'الأمان والبصمة' : 'Security & KYC', icon: Lock },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -1711,6 +1739,16 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
         </div>
       </div>
 
+      {/* NABD CASH PRIMARY HUB */}
+      {activeTab === 'nabd_hub' && (
+        <NabdCitizenHub
+          displayName={account.displayName}
+          accountNumber={account.accountNumber}
+          lang={lang}
+          onOpenLegacyTab={(t) => setActiveTab(t)}
+        />
+      )}
+
       {/* OVERVIEW TAB */}
       {activeTab === 'overview' && (
         <div className="space-y-6 animate-rukn-enter">
@@ -1727,7 +1765,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
 
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1 p-1 rounded-xl bg-white/10">
-                    {(['ILS', 'USD', 'JOD'] as Currency[]).map((cur) => (
+                    {SUPPORTED_CURRENCIES.map((cur) => (
                       <button
                         key={cur}
                         onClick={() => setSelectedCurrency(cur)}
@@ -1738,6 +1776,12 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                         {cur}
                       </button>
                     ))}
+                    <button
+                      onClick={() => setActiveTab('usdt')}
+                      className="px-3 py-1 rounded-lg text-xs font-bold font-mono-tabular transition-colors bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/40"
+                    >
+                      USDT
+                    </button>
                   </div>
                   <button
                     onClick={() => setHideBalances(!hideBalances)}
@@ -1942,6 +1986,8 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
             })}
           </div>
 
+          <CitizenAssistanceCard />
+
           {/* Sovereign Digital Card & QR Matrix */}
           <RuknDigitalCard
             displayName={account.displayName}
@@ -1991,27 +2037,66 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
             </div>
           )}
 
-          {/* Service Availability & All Currency Wallets */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {(['ILS', 'USD', 'JOD'] as Currency[]).map((cur) => {
+          {/* Service Availability & All 4 Currency Wallets */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {SUPPORTED_CURRENCIES.map((cur) => {
               const w = wallets.find((x) => x.currency === cur);
+              const meta = CURRENCY_METADATA[cur];
               return (
                 <div
                   key={cur}
-                  className="bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-5"
+                  className="bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-5 flex flex-col justify-between gap-3"
                 >
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold text-[#C6A66B] font-mono-tabular">محفظة {cur}</span>
-                    <span className="text-xs text-[#172C46]/55 dark:text-slate-400">
-                      {w?.status || 'ACTIVE'}
-                    </span>
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold text-[#C6A66B] font-mono-tabular">
+                        {cur} · {meta.symbol}
+                      </span>
+                      <span className="text-[11px] text-[#172C46]/55 dark:text-slate-400">
+                        {meta.nameAr}
+                      </span>
+                    </div>
+                    <div className="text-xl font-bold font-mono-tabular text-[#172C46] dark:text-white mb-2">
+                      {maskVal(formatMinorUnits((w?.personalAvailableMinor || 0) + (w?.aidAvailableMinor || 0), cur))}
+                    </div>
+                    <div className="text-[11px] text-[#172C46]/60 dark:text-slate-400 flex justify-between font-mono-tabular">
+                      <span>شخصي: {maskVal(formatMinorUnits(w?.personalAvailableMinor || 0, cur))}</span>
+                      <span>مساعدات: {maskVal(formatMinorUnits(w?.aidAvailableMinor || 0, cur))}</span>
+                    </div>
                   </div>
-                  <div className="text-xl font-bold font-mono-tabular text-[#172C46] dark:text-white mb-2">
-                    {maskVal(formatMinorUnits((w?.personalAvailableMinor || 0) + (w?.aidAvailableMinor || 0), cur))}
-                  </div>
-                  <div className="text-xs text-[#172C46]/60 dark:text-slate-400 flex justify-between font-mono-tabular">
-                    <span>شخصي: {maskVal(formatMinorUnits(w?.personalAvailableMinor || 0, cur))}</span>
-                    <span>مساعدات: {maskVal(formatMinorUnits(w?.aidAvailableMinor || 0, cur))}</span>
+                  <div className="grid grid-cols-3 gap-1.5 pt-2.5 border-t border-[#172C46]/10 dark:border-white/10 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCurrency(cur);
+                        setStmtCurrency(cur);
+                        setActiveTab('statements');
+                      }}
+                      className="py-1.5 rounded-lg bg-[#F8F7F3] dark:bg-[#0B1523] hover:border-[#C6A66B] border border-transparent"
+                    >
+                      تفاصيل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCurrency(cur);
+                        setTransferMode('INTERNAL');
+                        setActiveTab('transfer');
+                      }}
+                      className="py-1.5 rounded-lg bg-[#172C46] text-white"
+                    >
+                      تحويل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCurrency(cur);
+                        setActiveTab('fx');
+                      }}
+                      className="py-1.5 rounded-lg bg-[#C6A66B] text-[#172C46]"
+                    >
+                      صرف
+                    </button>
                   </div>
                 </div>
               );
@@ -2166,9 +2251,9 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>الربط المباشر مع محفظة بال بي (PalPay API)</span>
-                    <span className={activeExtRail ? 'text-emerald-600 font-semibold font-mono-tabular' : 'text-[#172C46]/55 dark:text-slate-400 font-semibold'}>
-                      {activeExtRail ? 'متصل ومفعّل' : 'بانتظار التفعيل'}
+                    <span>منظومة الخدمات الرقمية</span>
+                    <span className="text-[#1D4ED8] dark:text-sky-300 font-semibold">
+                      متصلة عبر نبض كاش
                     </span>
                   </div>
                 </div>
@@ -2183,34 +2268,18 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
         <div className="max-w-3xl mx-auto bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-6 md:p-8 space-y-6 animate-rukn-enter">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#172C46]/10 dark:border-white/10 pb-4">
             <div>
-              <h2 className="text-lg font-bold text-[#172C46] dark:text-white">محرك التحويل المالي – RUKN TRANSFER ENGINE</h2>
-              <p className="text-xs text-[#172C46]/65 dark:text-slate-400">
-                تحويل داخلي فوري بين حسابات الركن أو تحويل مباشر عبر API حصرياً إلى محفظة بال بي (PalPay).
+              <h2 className="text-lg font-bold text-[#0F2942] dark:text-white">محرك التحويل الداخلي – NABD CASH</h2>
+              <p className="text-xs text-[#64748B] dark:text-slate-400">
+                تحويل داخلي فوري وآمن بين حسابات نبض كاش متعددة العملات (تم تعطيل البوابات الخارجية غير المكتملة).
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F8F7F3] dark:bg-[#0B1523] border border-[#172C46]/10 dark:border-white/10">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F7FAFC] dark:bg-[#071525] border border-[#E5E7EB] dark:border-white/10">
               <button
                 type="button"
                 onClick={() => setTransferMode('INTERNAL')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  transferMode === 'INTERNAL'
-                    ? 'bg-[#172C46] text-white'
-                    : 'text-[#172C46]/70 dark:text-slate-300'
-                }`}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1D4ED8] text-white"
               >
-                داخل محفظة الركن
-              </button>
-              <button
-                type="button"
-                onClick={() => setTransferMode('EXTERNAL_API')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
-                  transferMode === 'EXTERNAL_API'
-                    ? 'bg-[#C6A66B] text-[#172C46]'
-                    : 'text-[#172C46]/70 dark:text-slate-300'
-                }`}
-              >
-                <Globe className="w-3.5 h-3.5" />
-                بال بي / جوال بي (API)
+                داخل نبض كاش
               </button>
             </div>
           </div>
@@ -2231,8 +2300,8 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                 تحويل بين محافظ العملات (FX)
               </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {(['ILS', 'USD', 'JOD'] as Currency[]).map((cur) => {
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              {SUPPORTED_CURRENCIES.map((cur) => {
                 const w = wallets.find((x) => x.currency === cur);
                 const avail = (w?.personalAvailableMinor || 0) + (w?.aidAvailableMinor || 0);
                 const isSel = selectedCurrency === cur && transferMode === 'INTERNAL';
@@ -2257,39 +2326,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                   </button>
                 );
               })}
-              {[
-                { railId: 'rail_palpay' as const, name: 'PalPay', rail: palpayRail },
-                { railId: 'rail_jawwalpay' as const, name: 'Jawwal Pay', rail: jawwalRail },
-              ].map((ext) => {
-                const isReady = Boolean(ext.rail?.enabled);
-                const isSel = transferMode === 'EXTERNAL_API' && activeExtRail?.railId === ext.railId;
-                return (
-                  <button
-                    key={ext.railId}
-                    type="button"
-                    disabled={!isReady}
-                    onClick={() => {
-                      setSelectedExtRailId(ext.railId);
-                      setTransferMode('EXTERNAL_API');
-                      resetExtRecipientVerification();
-                      setExtStatus(null);
-                    }}
-                    className={`rounded-lg border p-2 text-right transition-colors disabled:opacity-50 ${
-                      isSel
-                        ? 'border-[#C6A66B] bg-white dark:bg-[#122238]'
-                        : 'border-[#172C46]/10 dark:border-white/10 bg-white/60 dark:bg-[#122238]/60 hover:border-[#C6A66B]/60'
-                    }`}
-                  >
-                    <div className="text-[10px] font-mono-tabular font-bold text-[#172C46] dark:text-white flex items-center justify-between">
-                      <span>{ext.name}</span>
-                      <span className={`w-1.5 h-1.5 rounded-full ${isReady ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                    </div>
-                    <div className="text-[11px] font-semibold text-[#172C46]/65 dark:text-slate-400 mt-0.5">
-                      {isReady ? 'مرتبط · API' : 'غير مفعّل'}
-                    </div>
-                  </button>
-                );
-              })}
+              {/* Legacy external wallets (Jawwal Pay / PalPay) are marked INCOMPLETE & hidden from citizen UI */}
             </div>
           </div>
 
@@ -2363,15 +2400,24 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                 <label className="block text-xs font-semibold">
                   البحث عن المستفيد (رقم الجوال، رقم الحساب RKN-...، رقم المحفظة WLT-...، اسم المستخدم، أو نص رمز QR: RUKN:RKN-...)
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <input
                     value={recipientQuery}
                     onChange={(e) => setRecipientQuery(e.target.value)}
                     placeholder="مثال: 059XXXXXXX أو RKN-... أو WLT-... أو RUKN:RKN-...:WLT-..."
-                    className="flex-1 px-4 py-2.5 rounded-xl border border-[#172C46]/15 dark:border-white/15 bg-[#F8F7F3] dark:bg-[#0B1523] text-sm"
+                    className="flex-1 min-w-[200px] px-4 py-2.5 rounded-xl border border-[#172C46]/15 dark:border-white/15 bg-[#F8F7F3] dark:bg-[#0B1523] text-sm"
                   />
                   <button
-                    onClick={handleLookupRecipient}
+                    type="button"
+                    onClick={() => setQrScanContext('TRANSFER')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#C6A66B] text-[#172C46] dark:text-[#DFC690] text-sm font-bold hover:bg-[#C6A66B]/15 whitespace-nowrap"
+                  >
+                    <QrCode className="w-4 h-4 text-[#C6A66B]" />
+                    مسح QR بالكاميرا
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleLookupRecipient()}
                     disabled={busy || !recipientQuery.trim()}
                     className="px-5 py-2.5 rounded-xl bg-[#172C46] text-white text-sm font-semibold hover:bg-[#1f3b5c] disabled:opacity-50 whitespace-nowrap"
                   >
@@ -2419,9 +2465,11 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                     onChange={(e) => setSelectedCurrency(e.target.value as Currency)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#172C46]/15 dark:border-white/15 bg-[#F8F7F3] dark:bg-[#0B1523] text-sm font-mono-tabular"
                   >
-                    <option value="ILS">ILS (₪ شيكل)</option>
-                    <option value="USD">USD ($ دولار)</option>
-                    <option value="JOD">JOD (د.أ دينار)</option>
+                    {SUPPORTED_CURRENCIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c} ({CURRENCY_METADATA[c].symbol} {CURRENCY_METADATA[c].nameAr})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -2508,8 +2556,33 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                 </div>
               )}
 
+              {recipientResult && transferQuote?.allowed && (
+                <BiometricConfirmGate
+                  hasEnrolledBiometric={biometricDevicesCount > 0 || hasLocalBiometricHint(uid)}
+                  biometricVerifiedToken={txBiometricToken}
+                  pinValue={txAuthPin}
+                  onPinChange={setTxAuthPin}
+                  onBiometricSuccess={setTxBiometricToken}
+                  txSummary={`تحويل ${formatMinorUnits(transferQuote.totalDebitMinor, selectedCurrency)} إلى ${recipientResult.displayName}`}
+                />
+              )}
+
               <button
-                onClick={handleExecuteTransfer}
+                onClick={async () => {
+                  if (!txBiometricToken && account.pinHash && txAuthPin.trim().length >= 4) {
+                    const computed = await sha256Hex(`${uid}:PIN:${txAuthPin.trim()}`);
+                    if (computed !== account.pinHash) {
+                      setTransferStatus({ ok: false, msg: 'رمز PIN غير صحيح. لن يتم تنفيذ التحويل.' });
+                      return;
+                    }
+                  } else if (!txBiometricToken && account.pinHash && biometricDevicesCount > 0 && txAuthPin.trim().length < 4) {
+                    setTransferStatus({ ok: false, msg: 'يرجى التأكيد بالبصمة / FaceID أو إدخال رمز PIN قبل تنفيذ التحويل.' });
+                    return;
+                  }
+                  await handleExecuteTransfer();
+                  setTxAuthPin('');
+                  setTxBiometricToken(null);
+                }}
                 disabled={busy || !recipientResult || !transferQuote?.allowed}
                 className="w-full py-3 rounded-xl bg-[#C6A66B] text-[#172C46] text-sm font-bold hover:bg-[#b59457] disabled:opacity-45"
               >
@@ -2606,41 +2679,13 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                           بيانات المستفيد
                         </h3>
                         <p className="text-[11px] text-[#172C46]/65 dark:text-slate-400 mt-0.5">
-                          أدخل رقم هاتف المستفيد للتحقق من حسابه في PalPay وعرض اسم صاحب المحفظة قبل متابعة التحويل.
+                          أدخل رقم هاتف المستفيد للتحقق من حسابه في المحفظة الخارجية وعرض اسم صاحب المحفظة قبل متابعة التحويل.
                         </p>
                       </div>
 
-                      {palpaySavedBeneficiaries.length > 0 && (
-                        <div className="space-y-1.5">
-                          <div className="text-[11px] font-semibold text-[#172C46]/70 dark:text-slate-300">
-                            جهات PalPay الموثقة أخيراً (اضغط للتعبئة وإعادة التحقق الفوري):
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {palpaySavedBeneficiaries.slice(0, 5).map((ben) => (
-                              <button
-                                key={ben.beneficiaryId}
-                                type="button"
-                                onClick={() => {
-                                  setExtRecipientId(ben.identifier);
-                                  setExtDestCode(ben.destinationCode || '');
-                                  resetExtRecipientVerification();
-                                  setExtStatus(null);
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#122238] border border-[#172C46]/15 dark:border-white/15 hover:border-[#C6A66B] text-[11px] font-semibold text-[#172C46] dark:text-white transition-colors"
-                              >
-                                {ben.verifiedName || 'مستفيد PalPay'}{' '}
-                                <span className="font-mono-tabular text-[#C6A66B]" dir="ltr">
-                                  ({ben.identifier})
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                         <div className="sm:col-span-8">
-                          <label className="block text-xs font-semibold mb-1">رقم هاتف المستفيد في PalPay</label>
+                          <label className="block text-xs font-semibold mb-1">رقم هاتف المستفيد لدى المزود</label>
                           <input
                             value={extRecipientId}
                             onChange={(e) => {
@@ -2678,7 +2723,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                         {extVerifying ? (
                           <>
                             <Loader2 className="w-4 h-4 animate-spin text-[#C6A66B]" />
-                            جاري التحقق من الحساب لدى PalPay...
+                            جاري التحقق من الحساب لدى المزود...
                           </>
                         ) : (
                           <>
@@ -3060,142 +3105,42 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
 
       {/* MULTI-CURRENCY FX CONVERTER TAB */}
       {activeTab === 'fx' && (
-        <div className="max-w-3xl mx-auto bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-6 md:p-8 space-y-5 animate-rukn-enter">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#172C46]/10 dark:border-white/10 pb-4">
-            <div>
-              <h2 className="text-lg font-bold text-[#172C46] dark:text-white">محول العملات الفوري – RUKN FX ENGINE</h2>
-              <p className="text-xs text-[#172C46]/65 dark:text-slate-400">
-                صرف فوري بين محافظك الشخصية (ILS ↔ USD ↔ JOD) بقيد مزدوج وسعر صرف معتمد مركزياً.
-              </p>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="text-xs font-mono-tabular text-[#C6A66B] font-bold">
-                USD={sysConfig.fxUsdToIls ?? 3.65} · JOD={sysConfig.fxJodToIls ?? 5.15}
-              </div>
-              {enabledExternalRails.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTransferMode('EXTERNAL_API');
-                    setActiveTab('transfer');
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-[#C6A66B]/50 text-[11px] font-bold text-[#172C46] dark:text-[#DFC690] hover:bg-[#C6A66B]/15"
-                >
-                  تحويل لمحفظة خارجية (API)
-                </button>
-              )}
-            </div>
-          </div>
+        <FxExchangePanel
+          uid={uid}
+          account={account}
+          wallets={wallets}
+          sysConfig={sysConfig}
+          isVerified={isVerified}
+          hideBalances={hideBalances}
+          hasEnrolledBiometric={biometricDevicesCount > 0 || hasLocalBiometricHint(uid)}
+          hasExternalRails={enabledExternalRails.length > 0}
+          onOpenExternalTransfer={() => {
+            setTransferMode('EXTERNAL_API');
+            setActiveTab('transfer');
+          }}
+          onConfirmedTransaction={openConfirmedSuccessModal}
+        />
+      )}
 
-          <div className="grid grid-cols-3 gap-3">
-            {(['ILS', 'USD', 'JOD'] as Currency[]).map((c) => {
-              const bal = wallets.find((w) => w.currency === c)?.personalAvailableMinor || 0;
-              return (
-                <div
-                  key={c}
-                  className="rounded-xl border border-[#172C46]/10 dark:border-white/10 bg-[#F8F7F3] dark:bg-[#0B1523] p-3"
-                >
-                  <div className="text-[11px] font-mono-tabular font-bold text-[#C6A66B]">محفظة {c} الشخصية</div>
-                  <div className="text-sm font-mono-tabular font-extrabold text-[#172C46] dark:text-white mt-0.5">
-                    {maskVal(formatMinorUnits(bal, c))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+      {/* UNIFIED DEPOSITS & EXPERIMENTAL MASKED DIGITAL CARDS TAB */}
+      {activeTab === 'cards_deposits' && (
+        <DigitalCardsDepositsPanel uid={uid} account={account} isVerified={isVerified} />
+      )}
 
-          {!isVerified || sysConfig.globalFxEnabled === false ? (
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-sm text-amber-800 dark:text-amber-200">
-              {sysConfig.globalFxEnabled === false
-                ? 'تم إيقاف خدمة صرف العملات مؤقتاً من الإدارة.'
-                : 'خدمة صرف العملات متاحة للحسابات الموثقة (VERIFIED) فقط.'}
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">من عملة</label>
-                  <select
-                    value={fxFrom}
-                    onChange={(e) => setFxFrom(e.target.value as Currency)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#172C46]/15 dark:border-white/15 bg-[#F8F7F3] dark:bg-[#0B1523] text-sm font-mono-tabular"
-                  >
-                    {(['ILS', 'USD', 'JOD'] as Currency[]).map((c) => {
-                      const bal = wallets.find((w) => w.currency === c)?.personalAvailableMinor || 0;
-                      return (
-                        <option key={c} value={c}>
-                          {c} ({formatMinorUnits(bal, c)})
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">إلى عملة</label>
-                  <select
-                    value={fxTo}
-                    onChange={(e) => setFxTo(e.target.value as Currency)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#172C46]/15 dark:border-white/15 bg-[#F8F7F3] dark:bg-[#0B1523] text-sm font-mono-tabular"
-                  >
-                    {(['ILS', 'USD', 'JOD'] as Currency[]).map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1.5">المبلغ المراد تحويله ({fxFrom})</label>
-                  <input
-                    value={fxAmount}
-                    onChange={(e) => setFxAmount(e.target.value)}
-                    placeholder="100"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#172C46]/15 dark:border-white/15 bg-[#F8F7F3] dark:bg-[#0B1523] text-sm font-mono-tabular"
-                    dir="ltr"
-                  />
-                </div>
-              </div>
+      {/* EXTERNAL WALLET TRANSFERS (PROVIDER-BASED HUB) TAB */}
+      {activeTab === 'external_transfers' && (
+        <ExternalWalletTransfersPage uid={uid} isVerified={isVerified} lang={lang} />
+      )}
 
-              {fxQuote && (
-                <div className="p-4 rounded-xl bg-[#F8F7F3] dark:bg-[#0B1523] border border-[#172C46]/10 dark:border-white/10 text-sm space-y-1.5">
-                  {!fxQuote.allowed ? (
-                    <div className="text-red-600 font-semibold">{fxQuote.reason}</div>
-                  ) : (
-                    <>
-                      <div className="flex justify-between font-mono-tabular">
-                        <span className="font-sans">السعر المطبق:</span>
-                        <span>{fxQuote.rateSnapshot}</span>
-                      </div>
-                      <div className="flex justify-between font-mono-tabular text-[#172C46]/70 dark:text-slate-300">
-                        <span className="font-sans">هامش الخدمة:</span>
-                        <span>{formatMinorUnits(fxQuote.spreadRevenueIlsMinor, 'ILS')}</span>
-                      </div>
-                      <div className="flex justify-between pt-2 border-t border-[#172C46]/10 dark:border-white/10 font-bold text-[#172C46] dark:text-[#C6A66B] font-mono-tabular">
-                        <span className="font-sans">الصافي المُضاف لمحفظتك ({fxTo}):</span>
-                        <span>{formatMinorUnits(fxQuote.targetCreditMinor, fxTo)}</span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-
-              {fxNotice && (
-                <div className={`p-3.5 rounded-xl text-xs font-semibold ${fxNotice.ok ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/10 text-red-600'}`}>
-                  {fxNotice.msg}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleExecuteFx}
-                disabled={busy || !fxQuote?.allowed}
-                className="w-full py-3 rounded-xl bg-[#172C46] text-white text-sm font-bold hover:bg-[#1f3b5c] disabled:opacity-45"
-              >
-                {busy ? 'جاري تنفيذ عملية الصرف...' : 'اعتماد تحويل العملة الآن'}
-              </button>
-            </>
-          )}
-        </div>
+      {/* CUSTODIAL USDT TRC20 WALLET TAB */}
+      {activeTab === 'usdt' && (
+        <UsdtWalletPanel
+          uid={uid}
+          account={account}
+          isVerified={isVerified}
+          hideBalances={hideBalances}
+          lang={lang}
+        />
       )}
 
       {/* ELECTRONIC PAYMENT REQUESTS & QR INVOICES TAB */}
@@ -3219,9 +3164,11 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                   onChange={(e) => setReqCurrency(e.target.value as Currency)}
                   className="px-3.5 py-2.5 rounded-xl border border-[#172C46]/15 dark:border-white/15 bg-[#F8F7F3] dark:bg-[#0B1523] text-sm font-mono-tabular"
                 >
-                  <option value="ILS">ILS (₪)</option>
-                  <option value="USD">USD ($)</option>
-                  <option value="JOD">JOD (د.أ)</option>
+                  {SUPPORTED_CURRENCIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c} ({CURRENCY_METADATA[c].symbol})
+                    </option>
+                  ))}
                 </select>
                 <input
                   value={reqAmount}
@@ -3481,7 +3428,17 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
       {/* MERCHANTS TAB */}
       {activeTab === 'merchants' && (
         <div className="max-w-3xl mx-auto bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-6 space-y-5 animate-rukn-enter">
-          <h2 className="text-lg font-bold text-[#172C46] dark:text-white">الدفع لدى التجار المعتمدين</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-[#172C46] dark:text-white">الدفع لدى التجار المعتمدين</h2>
+            <button
+              type="button"
+              onClick={() => setQrScanContext('MERCHANT')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#C6A66B] text-[#172C46] dark:text-[#DFC690] text-xs font-bold hover:bg-[#C6A66B]/15"
+            >
+              <QrCode className="w-4 h-4 text-[#C6A66B]" />
+              مسح QR التاجر بالكاميرا
+            </button>
+          </div>
           {!isVerified || !sysConfig.globalMerchantPaymentsEnabled ? (
             <div className="p-4 rounded-xl bg-amber-500/10 text-sm text-amber-800 dark:text-amber-200">
               الدفع للتجار متاح فقط للحسابات الموثقة وعند تفعيل الخدمة مركزياً.
@@ -3596,6 +3553,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
               <option value="ILS">ILS</option>
               <option value="USD">USD</option>
               <option value="JOD">JOD</option>
+              <option value="EGP">EGP</option>
             </select>
             <select
               value={stmtType}
@@ -3604,7 +3562,7 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
             >
               <option value="ALL">جميع أنواع العمليات</option>
               <option value="P2P_TRANSFER">تحويل شخصي</option>
-              <option value="EXTERNAL_API_TRANSFER">تحويل إلى بال بي (PalPay API)</option>
+              <option value="EXTERNAL_API_TRANSFER">تحويل إلى محفظة خارجية</option>
               <option value="FX_EXCHANGE">تحويل عملات FX</option>
               <option value="AID_TRANSFER">تحويل مساعدات</option>
               <option value="CASH_WITHDRAWAL">سحب نقدي</option>
@@ -3927,6 +3885,13 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
       {/* SECURITY & SUBSCRIPTIONS TAB */}
       {activeTab === 'security' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-rukn-enter">
+          <div className="md:col-span-2">
+            <BiometricSecurityManager
+              uid={uid}
+              displayName={account.displayName}
+              onStatusChange={setBiometricDevicesCount}
+            />
+          </div>
           <div className="bg-white dark:bg-[#122238] border border-[#172C46]/10 dark:border-white/10 rounded-2xl p-6 space-y-4">
             <h2 className="text-base font-bold text-[#172C46] dark:text-white">إدارة رمز الدخول السريع PIN والجلسة</h2>
             <p className="text-xs text-[#172C46]/65 dark:text-slate-400">
@@ -4377,6 +4342,24 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowDepositDrawer(false);
+                setActiveTab('usdt');
+              }}
+              className="w-full p-4 rounded-2xl bg-[#172C46] hover:bg-[#0F1E33] text-white border border-[#C6A66B]/60 flex items-center justify-between gap-3 transition cursor-pointer"
+            >
+              <div className="text-right">
+                <div className="text-sm font-bold text-[#E8D5B0]">شحن USDT (TRC20) · USDT Top Up</div>
+                <div className="text-[11px] text-slate-300 mt-0.5">
+                  عرض عنوان الاستقبال ورمز QR ومتابعة تأكيدات شبكة TRON TRC20
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-lg bg-[#C6A66B] text-[#0F1E33] text-xs font-bold shrink-0">
+                USDT
+              </span>
+            </button>
             <div className="p-3.5 rounded-xl bg-[#F8F7F3] dark:bg-[#0B1523] text-xs space-y-1.5">
               <div className="flex items-center gap-2 font-bold text-[#172C46] dark:text-white">
                 <AlertCircle className="w-4 h-4 text-[#C6A66B]" />
@@ -4407,6 +4390,12 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
         </div>
       )}
 
+      <QrCameraScannerModal
+        open={Boolean(qrScanContext)}
+        onClose={() => setQrScanContext(null)}
+        onDetected={handleQrScanned}
+      />
+
       <TransactionSuccessModal
         receipt={successReceiptModal}
         actorEmail={email}
@@ -4422,9 +4411,9 @@ export const CitizenApp: React.FC<CitizenAppProps> = ({ uid, email, account, lan
         activeId={activeTab}
         onSelect={(id) => setActiveTab(id as CitizenTab)}
         items={[
-          { id: 'overview', label: lang === 'ar' ? 'الرئيسية' : 'Home', icon: <WalletIcon className="w-5 h-5" /> },
+          { id: 'nabd_hub', label: lang === 'ar' ? 'نبض كاش' : 'Services', icon: <Zap className="w-5 h-5" /> },
+          { id: 'overview', label: lang === 'ar' ? 'الأرصدة' : 'Wallets', icon: <WalletIcon className="w-5 h-5" /> },
           { id: 'transfer', label: lang === 'ar' ? 'تحويل' : 'Transfer', icon: <Send className="w-5 h-5" /> },
-          { id: 'statements', label: lang === 'ar' ? 'كشف الحساب' : 'Statements', icon: <FileText className="w-5 h-5" /> },
           {
             id: 'notifications',
             label: lang === 'ar' ? 'الإشعارات' : 'Alerts',

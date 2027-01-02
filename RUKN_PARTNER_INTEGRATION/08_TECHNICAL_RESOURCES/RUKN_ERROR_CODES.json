@@ -1,0 +1,32 @@
+[
+  {
+    "code": "MISSING_CREDENTIALS",
+    "httpStatus": 424,
+    "retryable": false,
+    "description": "External gateway credentials not provisioned in Admin Vault."
+  },
+  {
+    "code": "PENDING_APPROVAL",
+    "httpStatus": 503,
+    "retryable": false,
+    "description": "Commercial agreement and live credentials pending official sign-off."
+  },
+  {
+    "code": "IPS_AMBIGUOUS_STATUS",
+    "httpStatus": 504,
+    "retryable": false,
+    "description": "Provider timed out; run status inquiry instead of retrying transfer."
+  },
+  {
+    "code": "FX_QUOTE_EXPIRED",
+    "httpStatus": 410,
+    "retryable": true,
+    "description": "Time-locked 90s FX quote expired; request a new quote."
+  },
+  {
+    "code": "BIOMETRIC_CHALLENGE_EXPIRED",
+    "httpStatus": 401,
+    "retryable": true,
+    "description": "WebAuthn challenge expired; request new challenge or fall back to PIN."
+  }
+]

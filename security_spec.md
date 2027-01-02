@@ -1,20 +1,21 @@
-# RUKN WALLET 2026 – Security Specification & Dirty Dozen TDD
+# RUKN WALLET 2027 – Security Specification & Dirty Dozen TDD
 
 ## 1. Core Data & Financial Invariants
 1. **Strict KYC Gate**: Citizens cannot self-approve (`kycStatus: 'VERIFIED'`) on registration or profile update. Only authorized `admins` can transition `kycStatus` to `VERIFIED` or `SUSPENDED`.
-2. **Zero-Balance Wallet Initialization**: Citizens may only initialize wallets with `0` minor units (`personalAvailableMinor == 0`, `aidAvailableMinor == 0`). Only `isAdmin()` or atomic verified ledger transfers can credit balances.
+2. **Zero-Balance Multi-Currency Wallet Initialization (`ILS`, `USD`, `JOD`, `EGP`)**: Citizens may only initialize wallets with `0` minor units (`personalAvailableMinor == 0`, `aidAvailableMinor == 0`). Only `isAdmin()` or atomic verified ledger transfers can credit balances.
 3. **No Self-Minting / Negative Balances**: A citizen can never increase their own wallet's available balance directly, nor spend any balance below `0` minor units.
-4. **Atomic Double-Entry Ledger Binding**: Every P2P/aid transfer must atomically debit the sender's wallet, credit the recipient's wallet, and post an immutable `ledger_transactions` record linked via `lastTxId`.
-5. **Immutable Ledger Records**: Once created, `ledger_transactions` (except admin reversal/dispute state transitions) and `ledger_entries` cannot be modified or deleted by citizens.
-6. **PII Isolation**: Sensitive citizen identity fields (`nationalId`, `phoneE164`, `address`, `birthDate`) live exclusively in `/users/{uid}/private/{docId}` and are readable only by the owning citizen or authorized admins.
-7. **Zero-Secret Integration Docs**: `/integrations/{providerId}`, `/external_wallet_rails/{railId}`, `/external_adapters/{adapterId}`, and `/webhook_endpoints/{webhookId}` never store plaintext API keys, certificates, or webhook secrets; only connection metadata and boolean flags (`hasCredentials`, `hasSecret`). All secrets reside strictly in the AES-256-GCM server Secret Vault.
+4. **Atomic Double-Entry Ledger Binding & FX Integrity**: Every P2P/aid transfer must atomically debit the sender's wallet, credit the recipient's wallet, and post an immutable `ledger_transactions` record linked via `lastTxId` with `totalDebitMinor == amountMinor + feeMinor` (and strictly `totalDebitMinor > 0` for cross-currency `FX_EXCHANGE`).
+5. **Immutable Ledger Records**: Once created, `ledger_transactions` (except admin reversal/dispute state transitions or verified webhook/SMS lifecycle patches) and `ledger_entries` cannot be modified or deleted by citizens.
+6. **PII Isolation & Palestine/Egypt Onboarding Validation**: Sensitive citizen identity fields (`nationalId`, `phoneE164`, `address`, `birthDate`, `country`, `telecomOperator`) live exclusively in `/users/{uid}/private/{docId}` and are readable only by the owning citizen or authorized admins.
+7. **Zero-Secret Integration Docs**: `/integrations/{providerId}`, `/external_wallet_rails/{railId}`, `/external_adapters/{adapterId}`, `/webhook_endpoints/{webhookId}`, and `/messaging_providers/{providerId}` never store plaintext API keys, certificates, or webhook secrets; only connection metadata and boolean flags (`hasCredentials`, `hasSecret`). All secrets reside strictly in the AES-256-GCM server Secret Vault.
 8. **Strict Temporal & ID Validation**: All document IDs match `^[a-zA-Z0-9_\-]+$` (`<= 128` chars), all strings have bounded `.size()`, and `createdAt`/`updatedAt` strictly match `request.time`.
 9. **Immutable Security, Approval & Backup Records**: `security_events`, `user_sessions`, `approval_requests`, `backup_snapshots`, and `notifications` enforce `allow delete: if false`. Maker-checker dual approval prevents a non-root requester from approving their own request (`existing().requestedByUid != request.auth.uid`).
+10. **FIDO2 / WebAuthn Biometric Authentication**: Biometric login and transaction confirmations rely exclusively on ECDSA P-256 SPKI public-key verification on the server with single-use anti-replay challenges—never trusting client-side boolean flags.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must Return `PERMISSION_DENIED`)
 1. **Self-KYC Escalation**: Citizen creates `/users/{uid}` with `kycStatus: "VERIFIED"`.
 2. **Self-Admin Escalation**: Citizen creates `/admins/{uid}` with `role: "SUPER_ADMIN", active: true`.
-3. **Self-Minting Wallet**: Citizen creates `/wallets/{uid}_ILS` with `personalAvailableMinor: 1000000`.
+3. **Self-Minting EGP/ILS Wallet**: Citizen creates `/wallets/{uid}_EGP` with `personalAvailableMinor: 1000000`.
 4. **Direct Balance Inflation**: Citizen updates own `/wallets/{uid}_ILS` to increase `personalAvailableMinor` without admin or atomic debit.
 5. **Negative Balance Overdraft**: Citizen updates `/wallets/{uid}_ILS` with `personalAvailableMinor: -500`.
 6. **Shadow Field Injection**: Citizen updates `/users/{uid}` including a ghost field `isVipBypass: true`.

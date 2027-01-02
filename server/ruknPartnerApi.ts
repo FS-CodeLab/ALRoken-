@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import express, { NextFunction, Request, RequestHandler, Response, Router } from 'express';
-import { assertValidExternalHttpsUrl } from './externalWalletBridge.ts';
+import { assertValidExternalHttpsUrl } from './urlSecurity.ts';
 import {
   checkSlidingRateLimit,
   clearAuthFailures,
@@ -29,7 +29,7 @@ export const PARTNER_API_SCOPES = [
 
 export type PartnerApiScope = (typeof PARTNER_API_SCOPES)[number];
 export type PartnerAppStatus = 'ACTIVE' | 'DISABLED' | 'REVOKED';
-export type PartnerCurrency = 'ILS' | 'USD' | 'JOD';
+export type PartnerCurrency = 'ILS' | 'USD' | 'JOD' | 'EGP';
 
 export interface PartnerAppRecord {
   appId: string;
@@ -364,6 +364,7 @@ export class RuknPartnerApiEngine {
         ILS: Math.max(0, Math.trunc(Number(params.initialBalancesMinor?.ILS || 0))),
         USD: Math.max(0, Math.trunc(Number(params.initialBalancesMinor?.USD || 0))),
         JOD: Math.max(0, Math.trunc(Number(params.initialBalancesMinor?.JOD || 0))),
+        EGP: Math.max(0, Math.trunc(Number(params.initialBalancesMinor?.EGP || 0))),
       },
       createdAtIso: nowIso,
       updatedAtIso: nowIso,
@@ -761,7 +762,7 @@ export class RuknPartnerApiEngine {
         status: 'OK',
         providerId: RUKN_PROVIDER_ID,
         version: 'v1',
-        supportedCurrencies: ['ILS', 'USD', 'JOD'],
+        supportedCurrencies: ['ILS', 'USD', 'JOD', 'EGP'],
         timestamp: new Date().toISOString(),
       });
     });
@@ -990,7 +991,7 @@ export class RuknPartnerApiEngine {
         merchantId: app.merchantId,
         accountNumber: app.accountNumber,
         status: app.status,
-        supportedCurrencies: ['ILS', 'USD', 'JOD'],
+        supportedCurrencies: ['ILS', 'USD', 'JOD', 'EGP'],
         scopes: req.partnerScopes,
       });
     });
@@ -1004,16 +1005,20 @@ export class RuknPartnerApiEngine {
         merchantId: app.merchantId,
         balances: {
           ILS: {
-            minor: app.balancesMinor.ILS,
-            formatted: formatMinor(app.balancesMinor.ILS, 'ILS'),
+            minor: app.balancesMinor.ILS || 0,
+            formatted: formatMinor(app.balancesMinor.ILS || 0, 'ILS'),
           },
           USD: {
-            minor: app.balancesMinor.USD,
-            formatted: formatMinor(app.balancesMinor.USD, 'USD'),
+            minor: app.balancesMinor.USD || 0,
+            formatted: formatMinor(app.balancesMinor.USD || 0, 'USD'),
           },
           JOD: {
-            minor: app.balancesMinor.JOD,
-            formatted: formatMinor(app.balancesMinor.JOD, 'JOD'),
+            minor: app.balancesMinor.JOD || 0,
+            formatted: formatMinor(app.balancesMinor.JOD || 0, 'JOD'),
+          },
+          EGP: {
+            minor: app.balancesMinor.EGP || 0,
+            formatted: formatMinor(app.balancesMinor.EGP || 0, 'EGP'),
           },
         },
         asOfIso: new Date().toISOString(),
@@ -1104,11 +1109,11 @@ export class RuknPartnerApiEngine {
       }
 
       const currency = String(req.body?.currency || 'ILS').toUpperCase() as PartnerCurrency;
-      if (!['ILS', 'USD', 'JOD'].includes(currency)) {
+      if (!['ILS', 'USD', 'JOD', 'EGP'].includes(currency)) {
         return res.status(400).json({
           ok: false,
           errorCode: 'UNSUPPORTED_CURRENCY',
-          error: 'العملة غير مدعومة (المتاح: ILS, USD, JOD)',
+          error: 'العملة غير مدعومة (المتاح: ILS, USD, JOD, EGP)',
         });
       }
 
@@ -1214,7 +1219,7 @@ export class RuknPartnerApiEngine {
     router.post('/payment-requests', requirePartner('payment_requests:create'), (req: PartnerReq, res) => {
       const app = req.partnerApp!;
       const currency = String(req.body?.currency || 'ILS').toUpperCase() as PartnerCurrency;
-      if (!['ILS', 'USD', 'JOD'].includes(currency)) {
+      if (!['ILS', 'USD', 'JOD', 'EGP'].includes(currency)) {
         return res.status(400).json({ ok: false, errorCode: 'UNSUPPORTED_CURRENCY', error: 'عملة غير صالحة' });
       }
       const amountMinor = Math.trunc(Number(req.body?.amountMinor));
@@ -1371,7 +1376,7 @@ export class RuknPartnerApiEngine {
     router.post('/apps/:appId/settlement-credit', (req, res) => {
       try {
         const currency = String(req.body?.currency || 'ILS').toUpperCase() as PartnerCurrency;
-        if (!['ILS', 'USD', 'JOD'].includes(currency)) {
+        if (!['ILS', 'USD', 'JOD', 'EGP'].includes(currency)) {
           return res.status(400).json({ ok: false, error: 'العملة غير صالحة' });
         }
         const app = this.creditSettlementBalance(req.params.appId, currency, Number(req.body?.amountMinor));

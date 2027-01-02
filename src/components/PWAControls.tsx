@@ -1,6 +1,12 @@
-import React, { useState } from 'react';
-import { Download, RefreshCw, Share, Smartphone, WifiOff } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Download, RefreshCw, Share, Smartphone, Sparkles, WifiOff } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import {
+  CURRENT_APP_VERSION,
+  CURRENT_VERSION_CODE,
+  evaluateAppVersionPolicy,
+  type AppReleasePolicy,
+} from '../lib/appVersion';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { usePWAInstall } from '../lib/usePWAInstall';
 import { PremiumButton, PremiumModal } from './ui/RuknDesignSystem';
@@ -88,39 +94,154 @@ export const PWAInstallButton: React.FC<{ lang?: 'ar' | 'en' }> = ({ lang = 'ar'
 };
 
 export const SWUpdatePrompt: React.FC<{ lang?: 'ar' | 'en' }> = ({ lang = 'ar' }) => {
+  const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null);
+  const [otaPolicyUpdate, setOtaPolicyUpdate] = useState<{
+    availableVersion: string;
+    notes?: string;
+  } | null>(null);
+  const [dismissedOtaVersion, setDismissedOtaVersion] = useState<string>('');
+  const [reloading, setReloading] = useState(false);
+
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_swUrl, registration) {
+      if (registration) {
+        setSwRegistration(registration);
+        registration.update().catch(() => {
+          // Ignore offline SW update check failure
+        });
+      }
+    },
+  });
 
-  if (!needRefresh) return null;
+  const checkOtaReleaseOnStartup = useCallback(async () => {
+    try {
+      if (swRegistration) {
+        swRegistration.update().catch(() => {});
+      }
+      const res = await fetch('/api/app/version', {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return;
+      const ctype = res.headers.get('content-type') || '';
+      if (!ctype.includes('application/json')) return;
+      const data = (await res.json()) as Partial<AppReleasePolicy> & { ok?: boolean };
+      if (!data || !data.latestAppVersion) return;
+
+      const evalResult = evaluateAppVersionPolicy(
+        data,
+        CURRENT_APP_VERSION,
+        CURRENT_VERSION_CODE
+      );
+
+      if (evalResult.updateAvailable && !evalResult.mandatoryUpdateRequired) {
+        setOtaPolicyUpdate({
+          availableVersion: evalResult.latestVersion,
+          notes: lang === 'ar' ? data.releaseNotesAr : data.releaseNotesEn,
+        });
+      }
+    } catch {
+      // Silent network fail; offline mode uses OfflineIndicator
+    }
+  }, [lang, swRegistration]);
+
+  useEffect(() => {
+    void checkOtaReleaseOnStartup();
+
+    const intervalId = window.setInterval(() => {
+      void checkOtaReleaseOnStartup();
+    }, 5 * 60 * 1000);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void checkOtaReleaseOnStartup();
+      }
+    };
+
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [checkOtaReleaseOnStartup]);
+
+  const showOtaBanner =
+    needRefresh ||
+    Boolean(otaPolicyUpdate && otaPolicyUpdate.availableVersion !== dismissedOtaVersion);
+
+  if (!showOtaBanner) return null;
+
+  const handleApplyOtaUpdate = async () => {
+    setReloading(true);
+    try {
+      if (needRefresh) {
+        await updateServiceWorker(true);
+      } else if (swRegistration) {
+        await swRegistration.update().catch(() => {});
+        if (swRegistration.waiting) {
+          swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+        }
+        window.location.reload();
+      } else {
+        window.location.reload();
+      }
+    } catch {
+      window.location.reload();
+    }
+  };
+
+  const handleDismiss = () => {
+    setNeedRefresh(false);
+    if (otaPolicyUpdate?.availableVersion) {
+      setDismissedOtaVersion(otaPolicyUpdate.availableVersion);
+    }
+  };
 
   return (
     <div
       role="alert"
-      className="fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-6 sm:right-auto z-50 max-w-sm rounded-2xl bg-[#172C46] text-white border border-[#C6A66B]/40 p-4 shadow-2xl flex items-center justify-between gap-3 no-print"
+      dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      className="fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-6 sm:right-auto z-50 max-w-md rounded-2xl bg-[#172C46] text-white border border-[#C6A66B]/50 p-4 shadow-2xl flex items-center justify-between gap-3 no-print backdrop-blur-md"
     >
       <div className="min-w-0">
-        <p className="text-xs font-extrabold text-[#D8BD82]">
-          {lang === 'ar' ? 'يتوفر تحديث جديد للتطبيق' : 'App update available'}
-        </p>
-        <p className="mt-0.5 text-[11px] text-white/80">
-          {lang === 'ar' ? 'حدّث الآن للحصول على آخر التحسينات الأمنية.' : 'Refresh to apply the latest security updates.'}
+        <div className="flex items-center gap-1.5">
+          <Sparkles className="w-3.5 h-3.5 text-[#D8BD82] shrink-0" />
+          <p className="text-xs font-extrabold text-[#D8BD82]">
+            {lang === 'ar'
+              ? 'يتوفر تحديث جديد عبر الهواء (OTA)'
+              : 'Over-the-Air (OTA) Update Ready'}
+          </p>
+        </div>
+        <p className="mt-1 text-[11px] text-white/85 leading-relaxed">
+          {otaPolicyUpdate
+            ? lang === 'ar'
+              ? `الإصدار ${otaPolicyUpdate.availableVersion} متاح الآن (الحالي v${CURRENT_APP_VERSION}). أعد التحميل لتطبيق التحسينات.`
+              : `Version ${otaPolicyUpdate.availableVersion} is live (current v${CURRENT_APP_VERSION}). Reload to update.`
+            : lang === 'ar'
+              ? 'تم تنزيل حزمة تحديث جديدة في الخلفية — أعد تحميل التطبيق الآن.'
+              : 'A new update bundle is cached — reload now to apply the latest updates.'}
         </p>
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
         <PremiumButton
           variant="gold"
           size="sm"
-          onClick={() => updateServiceWorker(true)}
+          loading={reloading}
+          onClick={handleApplyOtaUpdate}
           icon={<RefreshCw className="w-3.5 h-3.5" />}
         >
-          {lang === 'ar' ? 'تحديث' : 'Update'}
+          {lang === 'ar' ? 'تحديث الآن' : 'Update'}
         </PremiumButton>
         <button
           type="button"
-          onClick={() => setNeedRefresh(false)}
-          className="px-2 py-1 text-[11px] text-white/70 hover:text-white"
+          onClick={handleDismiss}
+          className="px-2 py-1 text-[11px] text-white/70 hover:text-white transition-colors"
         >
           {lang === 'ar' ? 'لاحقاً' : 'Later'}
         </button>

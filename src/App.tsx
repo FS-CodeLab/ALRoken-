@@ -2,11 +2,14 @@ import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { Globe, LogIn, LogOut, Monitor, Moon, Sun } from 'lucide-react';
+import { AppUpdateGate } from './components/AppUpdateGate';
 import { CorporateWebsite } from './components/CorporateWebsite';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator, PWAInstallButton, SWUpdatePrompt } from './components/PWAControls';
 import { SplashScreen } from './components/SplashScreen';
+import { NabdLogo } from './components/nabd/NabdLogo';
 import { LoadingSkeleton, PremiumCard } from './components/ui/RuknDesignSystem';
+import { isCitizenApkRuntime } from './lib/appVersion';
 import {
   OperationType,
   ROOT_ADMIN_EMAIL,
@@ -35,8 +38,11 @@ const CitizenOnboarding = lazy(() =>
 const AdminPortal = lazy(() =>
   import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal }))
 );
+const DeveloperPortalView = lazy(() =>
+  import('./components/DeveloperPortalView').then((m) => ({ default: m.DeveloperPortalView }))
+);
 
-type PortalView = 'website' | 'citizen' | 'admin';
+type PortalView = 'website' | 'citizen' | 'admin' | 'developer';
 
 const PortalLoadingFallback: React.FC<{ label?: string }> = ({ label = 'جاري تحميل المنظومة...' }) => (
   <div className="max-w-4xl mx-auto px-4 py-12">
@@ -48,10 +54,11 @@ const PortalLoadingFallback: React.FC<{ label?: string }> = ({ label = 'جاري
 );
 
 export default function App() {
+  const citizenApkOnly = isCitizenApkRuntime();
   const [showSplash, setShowSplash] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [portalView, setPortalView] = useState<PortalView>('website');
+  const [portalView, setPortalView] = useState<PortalView>(citizenApkOnly ? 'citizen' : 'website');
 
   const [customerAccount, setCustomerAccount] = useState<CustomerAccountDoc | null>(null);
   const [accountLoaded, setAccountLoaded] = useState(false);
@@ -59,13 +66,25 @@ export default function App() {
   const [sysConfig, setSysConfig] = useState<SystemConfigDoc>(DEFAULT_SYSTEM_CONFIG);
 
   const { themeMode, cycleThemeMode } = useRuknTheme();
-  const [lang, setLang] = useState<'ar' | 'en'>('ar');
+  const [lang, setLang] = useState<'ar' | 'en'>(() => {
+    try {
+      const saved = typeof window !== 'undefined' ? window.localStorage.getItem('rukn_preferred_lang') : null;
+      return saved === 'en' ? 'en' : 'ar';
+    } catch {
+      return 'ar';
+    }
+  });
   const [authError, setAuthError] = useState('');
 
-  // Sync HTML dir/lang
+  // Sync HTML dir/lang & persist preferred language
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    try {
+      window.localStorage.setItem('rukn_preferred_lang', lang);
+    } catch {
+      // ignore storage errors
+    }
   }, [lang]);
 
   // Boot check: Firestore connectivity + Auth listener
@@ -177,32 +196,35 @@ export default function App() {
     <ErrorBoundary>
       {showSplash && <SplashScreen onComplete={handleSplashDone} />}
 
-      <div className="min-h-screen bg-[#F5F3ED] dark:bg-[#091321] text-[#172C46] dark:text-[#F8F7F3] transition-colors">
+      <div className="min-h-screen bg-[#F7FAFC] dark:bg-[#071525] text-[#0F2942] dark:text-[#F1F5F9] transition-colors">
         <OfflineIndicator lang={lang} />
 
         {/* Strict 3-Zone Top Bar Contract */}
-        <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0F1E32]/95 backdrop-blur-md border-b border-[#E2DFD5] dark:border-[#C6A66B]/20 no-print">
+        <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0F2942]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-sky-400/20 no-print">
           <div className="max-w-7xl mx-auto px-4 md:px-6 h-16 flex items-center justify-between gap-6">
-            {/* Zone 1: Single-element Wordmark */}
+            {/* Zone 1: NABD CASH Logo */}
             <button
               type="button"
-              onClick={() => setPortalView('website')}
-              className="text-lg font-extrabold tracking-tight text-[#172C46] dark:text-[#F8F7F3] whitespace-nowrap shrink-0"
+              onClick={() => setPortalView(citizenApkOnly ? 'citizen' : 'website')}
+              className="whitespace-nowrap shrink-0"
+              aria-label="NABD CASH – نبض كاش"
             >
-              RUKN WALLET
+              <NabdLogo variant="horizontal" size="sm" />
             </button>
 
             {/* Zone 2: Concise single-line nav links */}
             <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#172C46]/75 dark:text-slate-300">
-              <button
-                type="button"
-                onClick={() => setPortalView('website')}
-                className={`whitespace-nowrap shrink-0 transition-colors hover:text-[#172C46] dark:hover:text-white ${
-                  portalView === 'website' ? 'text-[#172C46] dark:text-[#D8BD82] font-bold' : ''
-                }`}
-              >
-                {lang === 'ar' ? 'الموقع الرسمي' : 'Website'}
-              </button>
+              {!citizenApkOnly && (
+                <button
+                  type="button"
+                  onClick={() => setPortalView('website')}
+                  className={`whitespace-nowrap shrink-0 transition-colors hover:text-[#172C46] dark:hover:text-white ${
+                    portalView === 'website' ? 'text-[#172C46] dark:text-[#D8BD82] font-bold' : ''
+                  }`}
+                >
+                  {lang === 'ar' ? 'الموقع الرسمي' : 'Website'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPortalView('citizen')}
@@ -212,7 +234,7 @@ export default function App() {
               >
                 {lang === 'ar' ? 'تطبيق المواطن' : 'Citizen App'}
               </button>
-              {isAdmin && (
+              {!citizenApkOnly && isAdmin && (
                 <button
                   type="button"
                   onClick={() => setPortalView('admin')}
@@ -239,18 +261,18 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleSignIn}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#172C46] dark:bg-[#C6A66B] text-white dark:text-[#091321] text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-[#C6A66B] dark:text-[#091321]" />
+                  <LogIn className="w-3.5 h-3.5 text-sky-200" />
                   {lang === 'ar' ? 'تسجيل الدخول' : 'Sign In'}
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#172C46]/20 dark:border-[#C6A66B]/30 text-xs font-bold hover:border-[#C6A66B] transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#E5E7EB] dark:border-sky-400/30 text-xs font-bold hover:border-[#0EA5E9] transition-colors whitespace-nowrap shrink-0"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-[#C6A66B]" />
+                  <LogOut className="w-3.5 h-3.5 text-[#0EA5E9]" />
                   {lang === 'ar' ? 'تسجيل الخروج' : 'Sign Out'}
                 </button>
               )}
@@ -259,33 +281,35 @@ export default function App() {
         </header>
 
         {/* Secondary Workspace Toolbar (Theme Light/Dark/Auto, Language, PWA Install & Mobile Switcher) */}
-        <div className="border-b border-[#E2DFD5] dark:border-[#C6A66B]/15 bg-[#F8F7F3]/90 dark:bg-[#0F1E32]/70 no-print">
+        <div className="border-b border-[#E5E7EB] dark:border-sky-400/15 bg-white/75 dark:bg-[#0F2942]/70 no-print">
           <div className="max-w-7xl mx-auto px-4 md:px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 md:hidden">
-              <button
-                type="button"
-                onClick={() => setPortalView('website')}
-                className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap ${
-                  portalView === 'website' ? 'bg-[#172C46] text-white dark:bg-[#C6A66B] dark:text-[#091321]' : ''
-                }`}
-              >
-                الموقع
-              </button>
+              {!citizenApkOnly && (
+                <button
+                  type="button"
+                  onClick={() => setPortalView('website')}
+                  className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap ${
+                    portalView === 'website' ? 'bg-[#1D4ED8] text-white' : ''
+                  }`}
+                >
+                  الموقع
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPortalView('citizen')}
                 className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap ${
-                  portalView === 'citizen' ? 'bg-[#172C46] text-white dark:bg-[#C6A66B] dark:text-[#091321]' : ''
+                  portalView === 'citizen' ? 'bg-[#1D4ED8] text-white' : ''
                 }`}
               >
                 المواطن
               </button>
-              {isAdmin && (
+              {!citizenApkOnly && isAdmin && (
                 <button
                   type="button"
                   onClick={() => setPortalView('admin')}
                   className={`px-3 py-1.5 rounded-lg font-bold whitespace-nowrap ${
-                    portalView === 'admin' ? 'bg-[#172C46] text-white dark:bg-[#C6A66B] dark:text-[#091321]' : ''
+                    portalView === 'admin' ? 'bg-[#1D4ED8] text-white' : ''
                   }`}
                 >
                   الإدارة
@@ -293,8 +317,8 @@ export default function App() {
               )}
             </div>
 
-            <div className="hidden md:block text-[#718096] dark:text-[#CBD5E1]">
-              {user ? `المستخدم: ${user.email}` : 'AL RUKN WALLET – المنظومة المالية الرقمية المتكاملة'}
+            <div className="hidden md:block text-[#64748B] dark:text-slate-300">
+              {user ? `المستخدم: ${user.email}` : 'نبض كاش... عالمك المالي والخدمات الرقمية بين يديك.'}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -302,16 +326,16 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#091321] border border-[#E2DFD5] dark:border-[#C6A66B]/25 font-bold whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#071525] border border-[#E5E7EB] dark:border-sky-400/25 font-bold whitespace-nowrap"
               >
-                <Globe className="w-3.5 h-3.5 text-[#C6A66B]" />
+                <Globe className="w-3.5 h-3.5 text-[#0EA5E9]" />
                 {lang === 'ar' ? 'EN / LTR' : 'AR / RTL'}
               </button>
               <button
                 type="button"
                 onClick={cycleThemeMode}
                 title="تبديل المظهر: فاتح / داكن / تلقائي"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#091321] border border-[#E2DFD5] dark:border-[#C6A66B]/25 font-bold whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#071525] border border-[#E5E7EB] dark:border-sky-400/25 font-bold whitespace-nowrap"
               >
                 {themeIcon}
                 <span>{themeLabel}</span>
@@ -346,43 +370,45 @@ export default function App() {
         )}
 
         {portalView === 'citizen' && (
-          <>
+          <AppUpdateGate sysConfig={sysConfig} lang={lang}>
             {!authReady ? (
-              <PortalLoadingFallback label="جاري التحقق من الجلسة..." />
+              <PortalLoadingFallback label={lang === 'ar' ? 'جاري التحقق من الجلسة...' : 'Verifying session...'} />
             ) : !user ? (
-              <div className="max-w-md mx-auto my-14 bg-white dark:bg-[#0F1E32] border border-[#E2DFD5] dark:border-[#C6A66B]/25 rounded-2xl p-8 text-center space-y-4 shadow-lg">
-                <img
-                  src="/src/assets/images/rukn_brand_emblem_1796218109232.jpg"
-                  alt="شعار الركن"
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-16 mx-auto rounded-2xl object-cover border border-[#C6A66B]/30"
-                />
-                <h2 className="text-xl font-extrabold">تسجيل الدخول إلى محفظة المواطن</h2>
-                <p className="text-xs text-[#718096] dark:text-[#CBD5E1] leading-relaxed">
-                  سجّل الدخول بحساب Google الموثق للوصول إلى محفظتك أو لبدء إجراءات فتح حساب جديد والتحقق من الهوية KYC.
+              <div className="max-w-md mx-auto my-14 bg-white dark:bg-[#0F2942] border border-[#E5E7EB] dark:border-sky-400/25 rounded-2xl p-8 text-center space-y-4 shadow-lg">
+                <div className="flex justify-center">
+                  <NabdLogo variant="icon" size="lg" />
+                </div>
+                <h2 className="text-xl font-extrabold text-[#0F2942] dark:text-white">
+                  {lang === 'ar' ? 'تسجيل الدخول إلى نبض كاش' : 'Sign In to NABD CASH'}
+                </h2>
+                <p className="text-xs text-[#64748B] dark:text-slate-300 leading-relaxed">
+                  {lang === 'ar'
+                    ? 'سجّل الدخول بحساب Google الموثق للوصول إلى محفظتك، الخدمات الرقمية، الاشتراكات، أو بدء التحقق من الهوية KYC.'
+                    : 'Sign in with a verified Google account to access your wallet, digital services, or KYC onboarding.'}
                 </p>
                 <button
                   type="button"
                   onClick={handleSignIn}
-                  className="w-full py-3 rounded-xl bg-[#172C46] dark:bg-[#C6A66B] text-white dark:text-[#091321] text-sm font-bold hover:opacity-95 transition-opacity"
+                  className="w-full py-3 rounded-xl bg-gradient-to-l from-[#1D4ED8] to-[#0EA5E9] text-white text-sm font-bold hover:opacity-95 transition-opacity"
                 >
-                  المتابعة عبر Google Sign-In
+                  {lang === 'ar' ? 'المتابعة عبر Google Sign-In' : 'Continue with Google Sign-In'}
                 </button>
               </div>
             ) : !accountLoaded ? (
-              <PortalLoadingFallback label="جاري تحميل ملف المحفظة من قاعدة البيانات..." />
+              <PortalLoadingFallback label={lang === 'ar' ? 'جاري تحميل ملف المحفظة من قاعدة البيانات...' : 'Loading wallet profile...'} />
             ) : !customerAccount ? (
-              <Suspense fallback={<PortalLoadingFallback label="جاري تحميل معالج التسجيل..." />}>
+              <Suspense fallback={<PortalLoadingFallback label={lang === 'ar' ? 'جاري تحميل معالج التسجيل...' : 'Loading registration wizard...'} />}>
                 <CitizenOnboarding
                   uid={user.uid}
                   email={user.email || ''}
                   displayNameSuggestion={user.displayName || ''}
                   registrationEnabled={sysConfig.globalCustomerRegistrationEnabled}
+                  lang={lang}
                   onCompleted={() => setPortalView('citizen')}
                 />
               </Suspense>
             ) : (
-              <Suspense fallback={<PortalLoadingFallback label="جاري فتح محفظة المواطن..." />}>
+              <Suspense fallback={<PortalLoadingFallback label={lang === 'ar' ? 'جاري فتح محفظة المواطن...' : 'Opening Citizen Wallet...'} />}>
                 <CitizenApp
                   uid={user.uid}
                   email={user.email || ''}
@@ -391,7 +417,7 @@ export default function App() {
                 />
               </Suspense>
             )}
-          </>
+          </AppUpdateGate>
         )}
 
         {portalView === 'admin' && (
@@ -409,6 +435,27 @@ export default function App() {
                   adminUid={user.uid}
                   adminEmail={user.email || ''}
                   adminRole={adminRole}
+                  onOpenDeveloperPortal={() => setPortalView('developer')}
+                />
+              </Suspense>
+            )}
+          </>
+        )}
+
+        {portalView === 'developer' && (
+          <>
+            {!user || !adminRole ? (
+              <div className="max-w-md mx-auto my-14 bg-white dark:bg-[#0F1E32] border border-[#D64C55]/30 rounded-2xl p-8 text-center space-y-3 shadow-lg">
+                <h2 className="text-lg font-extrabold text-[#D64C55]">صلاحية إدارية مطلوبة</h2>
+                <p className="text-xs text-[#718096] dark:text-[#CBD5E1]">
+                  الوصول إلى بوابة المطورين والـ API يتم حصراً من داخل لوحة الإدارة.
+                </p>
+              </div>
+            ) : (
+              <Suspense fallback={<PortalLoadingFallback label={lang === 'ar' ? 'جاري تحميل بوابة المطورين والـ API...' : 'Loading Developer Portal...'} />}>
+                <DeveloperPortalView
+                  lang={lang}
+                  onBack={() => setPortalView('admin')}
                 />
               </Suspense>
             )}

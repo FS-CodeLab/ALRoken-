@@ -1,0 +1,157 @@
+openapi: 3.1.0
+info:
+  title: RUKN WALLET Enterprise Partner & Financial Platform API
+  version: 2027.1.0
+  description: >-
+    Multi-currency double-entry digital wallet, 12-pair FX engine, PS/EG provider directory, WebAuthn
+    biometrics, deposits, and IPS APIs.
+  contact:
+    name: RUKN WALLET Partner Engineering
+    url: https://developers.ruknwallet.com
+    email: partners@ruknwallet.com
+servers:
+  - url: https://sandbox-api.ruknwallet.com
+    description: Sandbox Environment
+  - url: https://api.ruknwallet.com
+    description: Production Environment
+  - url: http://localhost:3000
+    description: Local Development Server
+components:
+  securitySchemes:
+    OAuth2Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT/Opaque
+    FirebaseBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: Firebase ID Token
+paths:
+  /api/v1/health:
+    get:
+      summary: Partner API Health Check
+      responses:
+        '200':
+          description: Healthy status with supported currencies
+  /api/v1/oauth/token:
+    post:
+      summary: Issue OAuth 2.0 Client Credentials Bearer Token
+      responses:
+        '200':
+          description: Bearer access token issued
+  /api/v1/currencies:
+    get:
+      summary: List all 4 official wallet currencies (ILS, USD, JOD, EGP)
+      responses:
+        '200':
+          description: Currency catalog with minor scale precision
+  /api/v1/fx/rates:
+    get:
+      summary: List all 12 dynamic FX pairs across ILS, USD, JOD, EGP
+      responses:
+        '200':
+          description: Current FX pairs with buy/sell/market reference
+  /api/v1/fx/quote:
+    post:
+      summary: Create time-locked (90s) FX conversion quote
+      security:
+        - FirebaseBearer: []
+      responses:
+        '200':
+          description: Time-locked quote created
+  /api/v1/fx/execute:
+    post:
+      summary: Mark time-locked FX quote executed & return ledger execution ID
+      security:
+        - FirebaseBearer: []
+      responses:
+        '200':
+          description: FX execution confirmed
+  /api/v1/providers:
+    get:
+      summary: List registered PS, EG & INTL providers with honest readiness states
+      responses:
+        '200':
+          description: Provider directory (secrets omitted)
+  /api/v1/accounts/validate-phone:
+    post:
+      summary: Validate Palestine (+970/+972) or Egypt (+20) mobile number & carrier
+      responses:
+        '200':
+          description: Validation result & telecom detection
+  /api/v1/fees/calculate:
+    get:
+      summary: Calculate authoritative server fee rule for operation & currency
+      responses:
+        '200':
+          description: Fee calculation breakdown in minor units
+  /api/v1/deposits:
+    get:
+      summary: List citizen deposit orders
+      security:
+        - FirebaseBearer: []
+      responses:
+        '200':
+          description: Deposit list
+    post:
+      summary: Submit official multi-currency deposit request (ILS/USD/JOD/EGP)
+      security:
+        - FirebaseBearer: []
+      responses:
+        '201':
+          description: Deposit request recorded for verification
+  /api/v1/digital-cards:
+    get:
+      summary: List experimental masked virtual wallet card references (non-PAN)
+      security:
+        - FirebaseBearer: []
+      responses:
+        '200':
+          description: Virtual masked card list
+    post:
+      summary: Issue experimental masked digital card linked to currency wallet
+      security:
+        - FirebaseBearer: []
+      responses:
+        '201':
+          description: Masked virtual reference issued
+  /api/v1/partner/balance:
+    get:
+      summary: Get partner treasury balances across ILS, USD, JOD, EGP
+      security:
+        - OAuth2Bearer: []
+      responses:
+        '200':
+          description: Balances in minor units
+  /api/v1/transfers:
+    post:
+      summary: Execute idempotent partner-to-citizen transfer
+      security:
+        - OAuth2Bearer: []
+      responses:
+        '200':
+          description: Transfer posted
+  /api/v1/payment-requests:
+    post:
+      summary: Create merchant QR/checkout payment request
+      security:
+        - OAuth2Bearer: []
+      responses:
+        '201':
+          description: Payment request created
+  /api/biometric/register/challenge:
+    post:
+      summary: Start WebAuthn FIDO2 biometric credential enrollment
+      security:
+        - FirebaseBearer: []
+      responses:
+        '200':
+          description: WebAuthn challenge returned
+  /api/biometric/auth/verify:
+    post:
+      summary: Verify ECDSA P-256 WebAuthn biometric assertion
+      security:
+        - FirebaseBearer: []
+      responses:
+        '200':
+          description: Signed biometric token issued

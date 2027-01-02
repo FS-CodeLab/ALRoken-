@@ -36,6 +36,7 @@ export const TransactionSuccessModal: React.FC<TransactionSuccessModalProps> = (
   const [isSaved, setIsSaved] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [actionNotice, setActionNotice] = useState<{ ok: boolean; msg: string } | null>(null);
+  const confettiCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     if (receipt) {
@@ -43,6 +44,66 @@ export const TransactionSuccessModal: React.FC<TransactionSuccessModalProps> = (
       setActionNotice(null);
       setCopiedId(false);
     }
+  }, [receipt]);
+
+  useEffect(() => {
+    if (!receipt || typeof window === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const canvas = confettiCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const colors = ['#C6A66B', '#16865D', '#34D399', '#DFC690', '#FFFFFF'];
+    const particles = Array.from({ length: 68 }, () => ({
+      x: canvas.width / 2 + (Math.random() - 0.5) * 180,
+      y: canvas.height * 0.28 + (Math.random() - 0.5) * 40,
+      vx: (Math.random() - 0.5) * 10,
+      vy: -Math.random() * 9 - 2,
+      size: 5 + Math.random() * 5,
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 0.22,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      alpha: 1,
+    }));
+
+    let rafId = 0;
+    let frame = 0;
+    const step = () => {
+      frame += 1;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      let alive = false;
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.28;
+        p.vx *= 0.99;
+        p.rot += p.vRot;
+        if (frame > 48) p.alpha = Math.max(0, p.alpha - 0.025);
+        if (p.alpha > 0 && p.y < canvas.height + 20) {
+          alive = true;
+          ctx.save();
+          ctx.globalAlpha = p.alpha;
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+          ctx.restore();
+        }
+      }
+      if (alive && frame < 110) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
   }, [receipt]);
 
   useEffect(() => {
@@ -168,7 +229,12 @@ export const TransactionSuccessModal: React.FC<TransactionSuccessModalProps> = (
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#07111E]/75 backdrop-blur-sm animate-rukn-backdrop no-print"
     >
-      <div className="relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-[#C6A66B]/45 bg-[#F8F7F3]/95 dark:bg-[#0F1E32]/92 backdrop-blur-xl text-[#172C46] dark:text-slate-100 shadow-[0_28px_72px_-16px_rgba(10,20,34,0.65),0_0_42px_-10px_rgba(198,166,107,0.38)] animate-rukn-modal">
+      <canvas
+        ref={confettiCanvasRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-[51] w-full h-full"
+      />
+      <div className="relative z-[52] w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-[#C6A66B]/45 bg-[#F8F7F3]/95 dark:bg-[#0F1E32]/92 backdrop-blur-xl text-[#172C46] dark:text-slate-100 shadow-[0_28px_72px_-16px_rgba(10,20,34,0.65),0_0_42px_-10px_rgba(198,166,107,0.38)] animate-rukn-modal">
         {/* Royal Navy Dark Header + Animated Success Mark */}
         <div className="relative overflow-hidden bg-gradient-to-br from-[#0F1E32] via-[#172C46] to-[#1D3656] px-6 pt-5 pb-6 text-white border-b border-[#C6A66B]/35">
           {/* Top Brand & Close Row */}

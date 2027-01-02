@@ -3,25 +3,42 @@
 
 @layer base {
   :root {
-    --rukn-navy: #172C46;
-    --rukn-navy-deep: #0F1E32;
-    --rukn-midnight: #091321;
-    --rukn-gold: #C6A66B;
-    --rukn-gold-soft: #D8BD82;
-    --rukn-gold-dark: #A6864B;
-    --rukn-ivory: #F8F7F3;
-    --rukn-bg-light: #F5F3ED;
-    --rukn-muted: #718096;
-    --rukn-success: #16865D;
-    --rukn-danger: #D64C55;
-    --rukn-warning: #D69A35;
+    /* NABD CASH Official Design System */
+    --nabd-bg: #F7FAFC;
+    --nabd-surface: #FFFFFF;
+    --nabd-sky: #0EA5E9;
+    --nabd-royal: #1D4ED8;
+    --nabd-navy: #0F2942;
+    --nabd-orange: #F97316;
+    --nabd-border: #E5E7EB;
+    --nabd-muted: #64748B;
+    --nabd-success: #059669;
+    --nabd-danger: #DC2626;
+    --nabd-warning: #D97706;
+
+    /* Compatibility mappings for existing components */
+    --rukn-navy: #0F2942;
+    --rukn-navy-deep: #0B1F33;
+    --rukn-midnight: #071525;
+    --rukn-gold: #0EA5E9;
+    --rukn-gold-soft: #38BDF8;
+    --rukn-gold-dark: #1D4ED8;
+    --rukn-ivory: #F7FAFC;
+    --rukn-bg-light: #F7FAFC;
+    --rukn-muted: #64748B;
+    --rukn-success: #059669;
+    --rukn-danger: #DC2626;
+    --rukn-warning: #D97706;
     --rukn-surface: #FFFFFF;
-    --rukn-border: #E2DFD5;
+    --rukn-border: #E5E7EB;
   }
 
   .dark {
-    --rukn-surface: #0F1E32;
-    --rukn-border: rgba(198, 166, 107, 0.18);
+    --nabd-bg: #071525;
+    --nabd-surface: #0F2942;
+    --nabd-border: rgba(56, 189, 248, 0.22);
+    --rukn-surface: #0F2942;
+    --rukn-border: rgba(56, 189, 248, 0.22);
   }
 
   html {

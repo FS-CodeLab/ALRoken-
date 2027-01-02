@@ -1,0 +1,12 @@
+{
+  "platform": "RUKN WALLET 2027",
+  "developerPortal": "https://developers.ruknwallet.com",
+  "sandboxBaseUrl": "https://sandbox-api.ruknwallet.com",
+  "productionBaseUrl": "https://api.ruknwallet.com",
+  "currencies": [
+    "ILS",
+    "USD",
+    "JOD",
+    "EGP"
+  ]
+}

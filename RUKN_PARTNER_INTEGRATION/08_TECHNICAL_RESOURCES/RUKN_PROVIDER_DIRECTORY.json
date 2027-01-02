@@ -1,0 +1,348 @@
+[
+  {
+    "providerId": "rukn_wallet_core",
+    "code": "RUKN",
+    "nameAr": "محفظة الركن المالية (الشبكة الداخلية)",
+    "nameEn": "RUKN WALLET Core Network",
+    "country": "PS",
+    "category": "INTERNAL_WALLET",
+    "supportedCurrencies": [
+      "ILS",
+      "USD",
+      "JOD",
+      "EGP"
+    ],
+    "supportedOperations": [
+      "P2P_TRANSFER",
+      "VERIFY_BENEFICIARY",
+      "DEPOSIT",
+      "WITHDRAWAL",
+      "MERCHANT_PAYMENT",
+      "BILL_PAYMENT"
+    ],
+    "baseUrl": "https://ais-dev-tuhis5gqbnnp5bbproltij-618728530458.europe-west2.run.app",
+    "authScheme": "FIREBASE_ID_TOKEN + HMAC_SHA256",
+    "connectionStatus": "ACTIVE",
+    "agreementStatus": "SELF_HOSTED",
+    "missingRequirements": [],
+    "requiredSecretKeys": [
+      "HMAC_SECRET"
+    ],
+    "notesAr": "المحرك الأساسي المزدوج القيد للتحويلات الداخلية والصرف بين 4 عملات (ILS / USD / JOD / EGP).",
+    "notesEn": "Core double-entry RUKN ledger supporting instant P2P and 4-currency FX (ILS, USD, JOD, EGP).",
+    "enabled": true
+  },
+  {
+    "providerId": "palpay_mahfazati",
+    "code": "PPY",
+    "nameAr": "محفظة بال بي – PalPay Mahfazati v1.0",
+    "nameEn": "PalPay Mahfazati v1.0",
+    "country": "PS",
+    "category": "PALESTINE_WALLET",
+    "supportedCurrencies": [
+      "ILS",
+      "USD",
+      "JOD"
+    ],
+    "supportedOperations": [
+      "P2P_TRANSFER",
+      "VERIFY_BENEFICIARY",
+      "BILL_PAYMENT",
+      "WEBHOOK_SYNC"
+    ],
+    "baseUrl": "https://mahfazatim2.palpay.ps/api/v1.0",
+    "authScheme": "X-PALPAY-UserToken + HMAC_SHA256",
+    "connectionStatus": "MISSING_CREDENTIALS",
+    "agreementStatus": "PARTNER_REQUIRED",
+    "missingRequirements": [
+      "PALPAY_API_KEY",
+      "PALPAY_USER_TOKEN",
+      "PALPAY_DEVICE_UDID"
+    ],
+    "requiredSecretKeys": [
+      "BASE_URL",
+      "API_KEY",
+      "ACCESS_TOKEN",
+      "CHANNEL_SOURCE",
+      "DEVICE_UDID",
+      "HMAC_SECRET"
+    ],
+    "notesAr": "مسار التكامل الرسمي لمحفظة PalPay v1.0 — يتطلب توكن الشريك وبيانات الجهاز في خزينة الأسرار.",
+    "notesEn": "Official PalPay Mahfazati v1.0 integration rail — requires partner API key & user token.",
+    "enabled": false
+  },
+  {
+    "providerId": "jawwal_pay_mpay",
+    "code": "JWP",
+    "nameAr": "محفظة جوال بي – Jawwal Pay MPAY",
+    "nameEn": "Jawwal Pay MPAY",
+    "country": "PS",
+    "category": "PALESTINE_WALLET",
+    "supportedCurrencies": [
+      "ILS",
+      "USD",
+      "JOD"
+    ],
+    "supportedOperations": [
+      "P2P_TRANSFER",
+      "VERIFY_BENEFICIARY",
+      "MERCHANT_PAYMENT",
+      "WEBHOOK_SYNC"
+    ],
+    "baseUrl": "",
+    "authScheme": "X-Api-Key + MPAY Roots/NCEP Certificate",
+    "connectionStatus": "MISSING_CREDENTIALS",
+    "agreementStatus": "PARTNER_REQUIRED",
+    "missingRequirements": [
+      "JAWWALPAY_API_URL",
+      "JAWWALPAY_API_KEY",
+      "JAWWALPAY_MERCHANT_ID"
+    ],
+    "requiredSecretKeys": [
+      "API_URL",
+      "MERCHANT_ID",
+      "API_KEY",
+      "HMAC_SECRET",
+      "CERTIFICATE"
+    ],
+    "notesAr": "تكامل Jawwal Pay MPAY بنظام INITIATE/CONFIRM — محجوب عن الإرسال الوهمي حتى اعتماد الرابط والمفاتيح الرسمية.",
+    "notesEn": "Jawwal Pay MPAY INITIATE/CONFIRM gateway — blocked until official HTTPS URL and API keys are supplied.",
+    "enabled": false
+  },
+  {
+    "providerId": "maalchat_ips",
+    "code": "MCHAT",
+    "nameAr": "بوابة مال شات للتحويل الفوري (Maalchat IPS v1.1)",
+    "nameEn": "Maalchat IPS Instant Payment v1.1",
+    "country": "PS",
+    "category": "IPS_NETWORK",
+    "supportedCurrencies": [
+      "ILS",
+      "USD",
+      "JOD"
+    ],
+    "supportedOperations": [
+      "IPS_INSTANT",
+      "VERIFY_BENEFICIARY",
+      "P2P_TRANSFER",
+      "WEBHOOK_SYNC"
+    ],
+    "baseUrl": "https://apiproduction.maalchat.ps/rest/",
+    "authScheme": "Authorization-Token + RSA-OAEP-SHA256",
+    "connectionStatus": "MISSING_CREDENTIALS",
+    "agreementStatus": "PARTNER_REQUIRED",
+    "missingRequirements": [
+      "MAALCHAT_AUTH_TOKEN",
+      "MAALCHAT_RSA_PUBLIC_KEY (optional for PIN encryption)"
+    ],
+    "requiredSecretKeys": [
+      "BASE_URL",
+      "ACCESS_TOKEN",
+      "PUBLIC_KEY",
+      "WEBHOOK_SECRET"
+    ],
+    "notesAr": "مسارات Maalchat IPS v1.1 مضبوطة وموثقة بالكامل، وتتطلب Authorization-Token الفعلي للتشغيل الحي.",
+    "notesEn": "Maalchat IPS v1.1 endpoints pre-wired from verified integration specs; requires production Authorization-Token.",
+    "enabled": false
+  },
+  {
+    "providerId": "vodafone_cash_eg",
+    "code": "VFC_EG",
+    "nameAr": "فودافون كاش مصر – RUKN VODAFONE CASH EGYPT CONNECT",
+    "nameEn": "Vodafone Cash Egypt Connect",
+    "country": "EG",
+    "category": "EGYPT_WALLET",
+    "supportedCurrencies": [
+      "EGP"
+    ],
+    "supportedOperations": [
+      "P2P_TRANSFER",
+      "VERIFY_BENEFICIARY",
+      "DEPOSIT",
+      "WITHDRAWAL",
+      "MERCHANT_PAYMENT",
+      "WEBHOOK_SYNC"
+    ],
+    "baseUrl": "",
+    "authScheme": "PARTNER_AGREEMENT_REQUIRED",
+    "connectionStatus": "PENDING_APPROVAL",
+    "agreementStatus": "PENDING_APPROVAL",
+    "missingRequirements": [
+      "Official Merchant / Aggregator Agreement with Vodafone Cash Egypt (CBE Regulated)",
+      "Licensed Payment Aggregator API Base URL & Merchant ID",
+      "Client ID / Client Secret / Webhook HMAC Secret"
+    ],
+    "requiredSecretKeys": [
+      "BASE_URL",
+      "MERCHANT_ID",
+      "CLIENT_ID",
+      "CLIENT_SECRET",
+      "API_KEY",
+      "WEBHOOK_SECRET"
+    ],
+    "notesAr": "بوابة فودافون كاش مصر بانتظار الاعتماد الرسمي والربط التعاقدي (PENDING_APPROVAL) — لا توجد مفاتيح إنتاج أو روابط غير رسمية.",
+    "notesEn": "Vodafone Cash Egypt integration architecture is designed and ready, strictly awaiting official aggregator/telecom approval (PENDING_APPROVAL).",
+    "enabled": false
+  },
+  {
+    "providerId": "orange_cash_eg",
+    "code": "OGC_EG",
+    "nameAr": "أورانج كاش مصر (Orange Cash EG)",
+    "nameEn": "Orange Cash Egypt",
+    "country": "EG",
+    "category": "EGYPT_WALLET",
+    "supportedCurrencies": [
+      "EGP"
+    ],
+    "supportedOperations": [
+      "P2P_TRANSFER",
+      "DEPOSIT",
+      "WITHDRAWAL",
+      "WEBHOOK_SYNC"
+    ],
+    "baseUrl": "",
+    "authScheme": "PARTNER_AGREEMENT_REQUIRED",
+    "connectionStatus": "PENDING_APPROVAL",
+    "agreementStatus": "PENDING_APPROVAL",
+    "missingRequirements": [
+      "Official Egypt Payment Aggregator Agreement & API Credentials"
+    ],
+    "requiredSecretKeys": [
+      "BASE_URL",
+      "MERCHANT_ID",
+      "API_KEY",
+      "WEBHOOK_SECRET"
+    ],
+    "notesAr": "محفظة أورانج كاش مصر بالجنيه المصري — بانتظار التعاقد الرسمي.",
+    "notesEn": "Orange Cash Egypt wallet rail (EGP) — pending official aggregator agreement.",
+    "enabled": false
+  },
+  {
+    "providerId": "etisalat_cash_eg",
+    "code": "ETC_EG",
+    "nameAr": "اتصالات كاش مصر (e& Money / Etisalat Cash)",
+    "nameEn": "Etisalat Cash Egypt",
+    "country": "EG",
+    "category": "EGYPT_WALLET",
+    "supportedCurrencies": [
+      "EGP"
+    ],
+    "supportedOperations": [
+      "P2P_TRANSFER",
+      "DEPOSIT",
+      "WITHDRAWAL",
+      "WEBHOOK_SYNC"
+    ],
+    "baseUrl": "",
+    "authScheme": "PARTNER_AGREEMENT_REQUIRED",
+    "connectionStatus": "PENDING_APPROVAL",
+    "agreementStatus": "PENDING_APPROVAL",
+    "missingRequirements": [
+      "Official Egypt Payment Aggregator Agreement & API Credentials"
+    ],
+    "requiredSecretKeys": [
+      "BASE_URL",
+      "MERCHANT_ID",
+      "API_KEY",
+      "WEBHOOK_SECRET"
+    ],
+    "notesAr": "محفظة اتصالات كاش مصر بالجنيه المصري — بانتظار التعاقد الرسمي.",
+    "notesEn": "Etisalat Cash Egypt rail (EGP) — pending official agreement.",
+    "enabled": false
+  },
+  {
+    "providerId": "we_pay_eg",
+    "code": "WEP_EG",
+    "nameAr": "وي باي مصر (WE Pay Egypt)",
+    "nameEn": "WE Pay Egypt",
+    "country": "EG",
+    "category": "EGYPT_WALLET",
+    "supportedCurrencies": [
+      "EGP"
+    ],
+    "supportedOperations": [
+      "P2P_TRANSFER",
+      "DEPOSIT",
+      "WITHDRAWAL"
+    ],
+    "baseUrl": "",
+    "authScheme": "PARTNER_AGREEMENT_REQUIRED",
+    "connectionStatus": "PENDING_APPROVAL",
+    "agreementStatus": "PENDING_APPROVAL",
+    "missingRequirements": [
+      "Official Egypt Payment Aggregator Agreement & API Credentials"
+    ],
+    "requiredSecretKeys": [
+      "BASE_URL",
+      "MERCHANT_ID",
+      "API_KEY",
+      "WEBHOOK_SECRET"
+    ],
+    "notesAr": "محفظة وي باي التابعة للمصرية للاتصالات — بانتظار الاعتماد الرسمي.",
+    "notesEn": "WE Pay Egypt rail (EGP) — pending official agreement.",
+    "enabled": false
+  },
+  {
+    "providerId": "tweetsms_ps",
+    "code": "TSMS",
+    "nameAr": "بوابة الرسائل النصية TweetSMS",
+    "nameEn": "TweetSMS OTP & Notification Gateway",
+    "country": "PS",
+    "category": "SMS_OTP",
+    "supportedCurrencies": [
+      "ILS"
+    ],
+    "supportedOperations": [
+      "SMS_OTP"
+    ],
+    "baseUrl": "https://tweetsms.ps/api.php",
+    "authScheme": "QUERY_API_KEY + SENDER_ID",
+    "connectionStatus": "MISSING_CREDENTIALS",
+    "agreementStatus": "PARTNER_REQUIRED",
+    "missingRequirements": [
+      "TWEETSMS_API_KEY",
+      "TWEETSMS_SENDER"
+    ],
+    "requiredSecretKeys": [
+      "BASE_URL",
+      "API_KEY",
+      "CLIENT_ID"
+    ],
+    "notesAr": "بوابة إرسال رموز التحقق OTP وإشعارات الحركات المالية.",
+    "notesEn": "SMS gateway for citizen OTP verification and ledger transaction notifications.",
+    "enabled": false
+  },
+  {
+    "providerId": "ps_local_banks_ips",
+    "code": "PS_BANKS",
+    "nameAr": "البنوك الفلسطينية عبر نظام التحويل الفوري (BOP / Quds / Cairo Amman / Arab Bank)",
+    "nameEn": "Palestinian Banks (via IPS Directory)",
+    "country": "PS",
+    "category": "BANK",
+    "supportedCurrencies": [
+      "ILS",
+      "USD",
+      "JOD"
+    ],
+    "supportedOperations": [
+      "IPS_INSTANT",
+      "VERIFY_BENEFICIARY",
+      "DEPOSIT"
+    ],
+    "baseUrl": "https://apiproduction.maalchat.ps/rest/",
+    "authScheme": "IPS_CLEARING_PARTICIPANT",
+    "connectionStatus": "MISSING_CREDENTIALS",
+    "agreementStatus": "PARTNER_REQUIRED",
+    "missingRequirements": [
+      "MAALCHAT_AUTH_TOKEN"
+    ],
+    "requiredSecretKeys": [
+      "BASE_URL",
+      "ACCESS_TOKEN",
+      "CERTIFICATE"
+    ],
+    "notesAr": "ربط التحويلات البنكية الفورية عبر دليل المشاركين المعتمدين في نظام IPS.",
+    "notesEn": "Instant Palestinian bank account & IBAN transfers routed via verified IPS participant rail.",
+    "enabled": false
+  }
+]

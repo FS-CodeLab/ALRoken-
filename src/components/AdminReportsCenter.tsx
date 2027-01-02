@@ -272,7 +272,7 @@ export const AdminReportsCenter: React.FC<AdminReportsCenterProps> = ({
         return {
           title: 'تقرير التسويات المالية وميزان المراجعة المزدوج',
           headers: ['العملة', 'إجمالي المدين (DEBIT)', 'إجمالي الدائن (CREDIT)', 'الفرق', 'حالة المطابقة'],
-          rows: (['ILS', 'USD', 'JOD'] as Currency[]).map((cur) => {
+          rows: (['ILS', 'USD', 'JOD', 'EGP'] as Currency[]).map((cur) => {
             const deb = reconciliation.totalDebitsByCurrency[cur];
             const cred = reconciliation.totalCreditsByCurrency[cur];
             const diff = reconciliation.discrepancyByCurrency[cur];
