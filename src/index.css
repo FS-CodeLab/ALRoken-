@@ -3,13 +3,17 @@
 
 @layer base {
   :root {
-    /* NABD CASH Official Design System */
+    /* NABD CASH V2 Official Royal Purple Design System */
     --nabd-bg: #F7FAFC;
     --nabd-surface: #FFFFFF;
+    --nabd-purple: #6D28D9;
+    --nabd-purple-bright: #7C3AED;
+    --nabd-purple-deep: #4C1D95;
+    --nabd-magenta: #9333EA;
     --nabd-sky: #0EA5E9;
-    --nabd-royal: #1D4ED8;
-    --nabd-navy: #0F2942;
-    --nabd-orange: #F97316;
+    --nabd-cyan: #06B6D4;
+    --nabd-teal: #14B8A6;
+    --nabd-navy: #1E1B4B;
     --nabd-border: #E5E7EB;
     --nabd-muted: #64748B;
     --nabd-success: #059669;
@@ -17,12 +21,12 @@
     --nabd-warning: #D97706;
 
     /* Compatibility mappings for existing components */
-    --rukn-navy: #0F2942;
-    --rukn-navy-deep: #0B1F33;
-    --rukn-midnight: #071525;
-    --rukn-gold: #0EA5E9;
-    --rukn-gold-soft: #38BDF8;
-    --rukn-gold-dark: #1D4ED8;
+    --rukn-navy: #2E1065;
+    --rukn-navy-deep: #1E1B4B;
+    --rukn-midnight: #0F0A29;
+    --rukn-gold: #7C3AED;
+    --rukn-gold-soft: #A78BFA;
+    --rukn-gold-dark: #5B21B6;
     --rukn-ivory: #F7FAFC;
     --rukn-bg-light: #F7FAFC;
     --rukn-muted: #64748B;
@@ -34,11 +38,11 @@
   }
 
   .dark {
-    --nabd-bg: #071525;
-    --nabd-surface: #0F2942;
-    --nabd-border: rgba(56, 189, 248, 0.22);
-    --rukn-surface: #0F2942;
-    --rukn-border: rgba(56, 189, 248, 0.22);
+    --nabd-bg: #0F0A29;
+    --nabd-surface: #1E1642;
+    --nabd-border: rgba(167, 139, 250, 0.22);
+    --rukn-surface: #1E1642;
+    --rukn-border: rgba(167, 139, 250, 0.22);
   }
 
   html {
@@ -69,6 +73,14 @@
   }
 }
 
+.nabd-gradient-royal {
+  background: linear-gradient(135deg, #4C1D95 0%, #6D28D9 42%, #9333EA 74%, #0EA5E9 100%);
+}
+
+.nabd-gradient-card {
+  background: linear-gradient(135deg, #3B0764 0%, #6D28D9 55%, #0284C7 100%);
+}
+
 @keyframes ruknFadeUp {
   from {
     opacity: 0;
@@ -92,36 +104,19 @@
 }
 
 @keyframes ruknBackdropFade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes ruknCheckRing {
-  0% {
-    opacity: 0;
-    transform: scale(0.65);
-  }
-  70% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
+  0% { opacity: 0; transform: scale(0.65); }
+  70% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 @keyframes ruknCheckStroke {
-  0% {
-    stroke-dashoffset: 48;
-  }
-  100% {
-    stroke-dashoffset: 0;
-  }
+  0% { stroke-dashoffset: 48; }
+  100% { stroke-dashoffset: 0; }
 }
 
 .animate-rukn-enter {
@@ -163,6 +158,6 @@
   }
   body {
     background: #ffffff !important;
-    color: #172C46 !important;
+    color: #1E1B4B !important;
   }
 }

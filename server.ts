@@ -84,6 +84,7 @@ import { createTronTreasuryMasterRouter } from './server/tronTreasuryMasterRoute
 import { createFinancialApprovalRouter } from './server/financialApprovalRouter.ts';
 import { createAdvancedTreasurySecurityRouter } from './server/advancedTreasurySecurityRouter.ts';
 import { createNabdCashRouter } from './server/nabdCashRouter.ts';
+import { createNabdV2Router } from './server/nabdV2Router.ts';
 import { defaultUsdtCustodialEngine } from './server/usdtCustodialEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -815,7 +816,7 @@ function getPurposeArabicLabel(purpose: string): string {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '8mb' }));
 
   // Ensure pre-upgrade baseline encrypted snapshot & hydrate Vault inventory on boot
   ensurePreUpgradeBaselineBackup();
@@ -2349,6 +2350,14 @@ async function startServer() {
   app.use(
     '/api',
     createNabdCashRouter({
+      requireAuth,
+      requireAdmin,
+      resolveAdminRole: resolveCallerAdminRole,
+    })
+  );
+  app.use(
+    '/api',
+    createNabdV2Router({
       requireAuth,
       requireAdmin,
       resolveAdminRole: resolveCallerAdminRole,

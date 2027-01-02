@@ -134,8 +134,10 @@ import { InstantWithdrawalAdminPanel } from './admin/InstantWithdrawalAdminPanel
 import { TronTreasuryExternalWithdrawalsPage } from './admin/TronTreasuryExternalWithdrawalsPage';
 import { FinancialApprovalsPanel } from './admin/FinancialApprovalsPanel';
 import { NabdAdminSuite } from './nabd/NabdAdminSuite';
+import { NabdAdminV2Suite } from './nabd/NabdAdminV2Suite';
 
 type AdminSection =
+  | 'nabd_cash_v2'
   | 'nabd_cash_v1'
   | 'overview'
   | 'dual_control_approvals'
@@ -178,7 +180,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   adminRole,
   onOpenDeveloperPortal,
 }) => {
-  const [section, setSection] = useState<AdminSection>('nabd_cash_v1');
+  const [section, setSection] = useState<AdminSection>('nabd_cash_v2');
 
   // Collections
   const [customers, setCustomers] = useState<CustomerAccountDoc[]>([]);
@@ -1580,6 +1582,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   const navItems: Array<{ id: AdminSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'nabd_cash_v2', label: 'نبض كاش V2: المواطنين والبطاقات والـ PDF', icon: Users },
     { id: 'nabd_cash_v1', label: 'نبض كاش: الموردون والخدمات API', icon: Plug },
     { id: 'overview', label: 'المركز التنفيذي', icon: Activity },
     { id: 'dual_control_approvals', label: 'الرقابة المزدوجة والاعتمادات المالية', icon: ShieldCheck },
@@ -1707,6 +1710,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
             </div>
           )}
 
+          {section === 'nabd_cash_v2' && (
+            <NabdAdminV2Suite onNavigateLegacySection={(id) => setSection(id as AdminSection)} />
+          )}
           {section === 'nabd_cash_v1' && <NabdAdminSuite />}
 
           {/* 1. OVERVIEW */}

@@ -18,7 +18,7 @@ export default defineConfig(() => {
           short_name: 'نبض كاش',
           description:
             'نبض كاش... عالمك المالي والخدمات الرقمية بين يديك. محفظة رقمية، شحن خدمات، اشتراكات، ذكاء اصطناعي وUSDT.',
-          theme_color: '#1D4ED8',
+          theme_color: '#6D28D9',
           background_color: '#F7FAFC',
           display: 'standalone',
           orientation: 'portrait-primary',
@@ -27,6 +27,12 @@ export default defineConfig(() => {
           start_url: '/',
           scope: '/',
           icons: [
+            {
+              src: '/assets/aistudio/57057648-4e48-483b-a9a9-7118a9d07e13_031836c8.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
@@ -48,7 +54,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,webp,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
           clientsClaim: true,
@@ -58,6 +64,7 @@ export default defineConfig(() => {
             {
               urlPattern: ({url}) =>
                 url.pathname.startsWith('/api/') ||
+                url.hostname.includes('supabase.co') ||
                 url.hostname.includes('firestore.googleapis.com') ||
                 url.hostname.includes('identitytoolkit.googleapis.com') ||
                 url.hostname.includes('securetoken.googleapis.com') ||

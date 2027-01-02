@@ -1,18 +1,25 @@
-import React, { useState } from 'react';
+import React from 'react';
 
 export interface NabdLogoProps {
   variant?: 'horizontal' | 'circular' | 'icon';
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   inverted?: boolean;
   className?: string;
 }
 
-const EMBLEM_SRC = '/src/assets/images/nabd_cash_emblem_1798895307811.jpg';
+export const NABD_OFFICIAL_LOGO_URL =
+  '/assets/aistudio/57057648-4e48-483b-a9a9-7118a9d07e13_031836c8.png';
+
+export const NABD_VIRTUAL_CARD_ART_URL =
+  '/assets/aistudio/c22f5d63-fe5d-4ecd-a3a7-ba09f5f58498_985f8f6e.webp';
+
+export const NABD_MOBILE_MOCKUP_URL = '/assets/aistudio/images_7e8de813.jpg';
 
 const SIZE_MAP = {
   sm: { box: 'w-8 h-8', text: 'text-sm', sub: 'text-[10px]' },
   md: { box: 'w-10 h-10', text: 'text-lg', sub: 'text-[11px]' },
-  lg: { box: 'w-16 h-16', text: 'text-2xl', sub: 'text-xs' },
+  lg: { box: 'w-14 h-14', text: 'text-2xl', sub: 'text-xs' },
+  xl: { box: 'w-20 h-20', text: 'text-3xl', sub: 'text-sm' },
 };
 
 export const NabdLogo: React.FC<NabdLogoProps> = ({
@@ -21,28 +28,22 @@ export const NabdLogo: React.FC<NabdLogoProps> = ({
   inverted = false,
   className = '',
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
   const sz = SIZE_MAP[size];
 
-  const emblem = imgFailed ? (
-    <div
-      className={`${sz.box} shrink-0 ${
-        variant === 'circular' ? 'rounded-full' : 'rounded-xl'
-      } bg-gradient-to-br from-[#0EA5E9] via-[#1D4ED8] to-[#0F2942] flex items-center justify-center shadow-sm`}
+  const emblem = (
+    <span
+      className={`${sz.box} shrink-0 inline-flex items-center justify-center overflow-hidden ${
+        variant === 'circular' ? 'rounded-full' : 'rounded-2xl'
+      } bg-white p-0.5 shadow-sm ring-1 ${
+        inverted ? 'ring-white/40' : 'ring-[#7C3AED]/20'
+      }`}
     >
-      <svg viewBox="0 0 36 36" className="w-2/3 h-2/3 text-white" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 18h6l3-8 5 16 4-10 2.5 2H32" />
-      </svg>
-    </div>
-  ) : (
-    <img
-      src={EMBLEM_SRC}
-      alt="NABD CASH – نبض كاش"
-      onError={() => setImgFailed(true)}
-      className={`${sz.box} shrink-0 object-cover ${
-        variant === 'circular' ? 'rounded-full' : 'rounded-xl'
-      } ring-1 ${inverted ? 'ring-white/25' : 'ring-[#0EA5E9]/25'} shadow-sm`}
-    />
+      <img
+        src={NABD_OFFICIAL_LOGO_URL}
+        alt="NABD CASH – نبض كاش"
+        className="w-full h-full object-contain"
+      />
+    </span>
   );
 
   if (variant === 'icon' || variant === 'circular') {
@@ -55,15 +56,15 @@ export const NabdLogo: React.FC<NabdLogoProps> = ({
       <span className="flex flex-col leading-tight text-start">
         <span
           className={`${sz.text} font-extrabold tracking-tight ${
-            inverted ? 'text-white' : 'text-[#0F2942] dark:text-white'
+            inverted ? 'text-white' : 'text-[#2E1065] dark:text-white'
           }`}
         >
           NABD <span className={inverted ? 'text-[#7DD3FC]' : 'text-[#0EA5E9]'}>CASH</span>
         </span>
         {size !== 'sm' && (
           <span
-            className={`${sz.sub} font-semibold ${
-              inverted ? 'text-white/75' : 'text-[#64748B] dark:text-slate-300'
+            className={`${sz.sub} font-bold ${
+              inverted ? 'text-purple-100/90' : 'text-[#6D28D9] dark:text-sky-300'
             }`}
           >
             نبض كاش
